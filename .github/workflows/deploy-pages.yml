@@ -36,6 +36,7 @@ jobs:
       - name: Build zenv-wasm
         run: |
           cargo build --manifest-path core-wasm/Cargo.toml --target wasm32-unknown-unknown --release
+          mkdir -p public
           cp core-wasm/target/wasm32-unknown-unknown/release/zenv_wasm.wasm public/zenv_wasm.wasm
 
       - name: Install dependencies
