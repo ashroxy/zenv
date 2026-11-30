@@ -1,0 +1,23 @@
+[package]
+name = "zenv-core"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Cryptographic identity tree, policy capsules, and signed delta-CRDT log for ZenV"
+
+[dependencies]
+argon2 = { version = "0.5", features = ["zeroize"] }
+bech32 = "0.11"
+base64 = "0.22"
+blake3 = "1"
+chacha20poly1305 = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"] }
+hkdf = "0.12"
+hmac = "0.12"
+postcard = { version = "1", features = ["alloc"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
+sha1 = "0.10"
+sha2 = "0.10"
+x25519-dalek = { version = "2", features = ["static_secrets", "zeroize"] }
+zeroize = { version = "1", features = ["derive"] }
