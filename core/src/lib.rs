@@ -9,6 +9,7 @@ pub mod lease;
 pub mod log;
 pub mod password;
 pub mod recovery;
+pub mod rpc;
 
 pub use capsule::{open_capsule, seal_capsule, CredentialKind, PolicyCapsule, SealedCapsule};
 pub use error::ZenvError;

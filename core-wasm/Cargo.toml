@@ -1,0 +1,12 @@
+[package]
+name = "zenv-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+getrandom = { version = "0.2", features = ["custom"] }
+zenv-core = { path = "../core" }

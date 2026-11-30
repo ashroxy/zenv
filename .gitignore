@@ -46,3 +46,7 @@ dist/*.apk
 # Knowledge graph output & cache
 graphify-out/
 
+
+# Native Rust JNI outputs (built from core-jni/ via NDK)
+android/app/src/main/jniLibs/
+public/zenv_wasm.wasm
