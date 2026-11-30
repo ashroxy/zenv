@@ -51,11 +51,6 @@ graphify-out/
 android/app/src/main/jniLibs/
 public/zenv_wasm.wasm
 
-# Demo video workspace outputs
-demo-video/node_modules/
-demo-video/out/
-demo-video/renders/
-.agents/
-demo-video/.agents/
-demo-video/.cache/
+# Demo video workspace — local tooling only, never committed
+demo-video/
 .claude/
