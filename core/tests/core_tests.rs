@@ -6,8 +6,13 @@ use zenv_core::capsule::{open_capsule, seal_capsule, CredentialKind, PolicyCapsu
 use zenv_core::error::ZenvError;
 use zenv_core::kdf::{derive_child_key, derive_root, DerivationPath, KdfParams};
 use zenv_core::keys::{compute_totp, derive_age_x25519, derive_ssh_ed25519, derive_totp_secret};
+use zenv_core::lease::{
+    derive_authority_ca_public_key, issue_capability_lease, verify_lease, LeaseCredentialType,
+    LeaseRequest,
+};
 use zenv_core::log::{BranchAction, EntryResolution, EventLog, EventPayload, SignedEvent};
 use zenv_core::password::{project_password, PasswordPolicy};
+use zenv_core::recovery::{create_recovery_bundle, recover_capsule_from_shares};
 
 fn fast_kdf() -> KdfParams {
     // Low memory/iterations keeps unit tests fast while still exercising real Argon2id.
@@ -355,5 +360,129 @@ fn crdt_log_preserves_competing_rotations_and_rejects_revoked_device() {
     assert!(matches!(
         phone.append(post_revoke),
         Err(ZenvError::UnauthorizedDevice)
+    ));
+}
+
+#[test]
+fn capability_lease_issues_openssh_cert_and_enforces_expiry_and_epoch() {
+    let root = derive_root(b"correct horse battery staple", None, fast_kdf()).unwrap();
+    let agent_ephemeral = test_key(7);
+    let phone_key = test_key(1);
+
+    let ca_pub = derive_authority_ca_public_key(&root, "prod-ssh", 1).unwrap();
+    assert!(ca_pub.starts_with("ssh-ed25519 "));
+
+    let req = LeaseRequest {
+        lease_id: [11u8; 16],
+        requester_device_id: phone_key.verifying_key().to_bytes(),
+        subject_public_key: agent_ephemeral.verifying_key().to_bytes(),
+        credential_type: LeaseCredentialType::SshCertificate,
+        audience: "bastion.internal".into(),
+        scope: "deploy".into(),
+        requested_ttl_secs: 600,
+        force_command: Some("git-receive-pack /srv/repo".into()),
+    };
+
+    let now = 1_700_000_000;
+    let lease = issue_capability_lease(&root, "prod-ssh", 1, &req, now).unwrap();
+    let cert = lease.certificate_openssh.as_deref().unwrap();
+    assert!(cert.starts_with("ssh-ed25519-cert-v01@openssh.com "));
+
+    assert!(verify_lease(&lease, 1, now + 300).is_ok());
+    assert!(matches!(
+        verify_lease(&lease, 1, now + 600),
+        Err(ZenvError::LeaseExpired)
+    ));
+    assert!(matches!(
+        verify_lease(&lease, 2, now + 300),
+        Err(ZenvError::LeaseStaleEpoch)
+    ));
+
+    // Record lease and subsequent epoch bump in signed CRDT log.
+    let mut log = EventLog::new();
+    let genesis = SignedEvent::create(
+        &phone_key,
+        vec![],
+        1,
+        EventPayload::AuthorizeDevice {
+            device: phone_key.verifying_key().to_bytes(),
+            label: "Pixel".into(),
+        },
+    )
+    .unwrap();
+    log.append(genesis).unwrap();
+
+    let ev_lease = SignedEvent::create(
+        &phone_key,
+        log.heads(),
+        2,
+        EventPayload::LeaseIssued {
+            lease: lease.clone(),
+        },
+    )
+    .unwrap();
+    log.append(ev_lease).unwrap();
+    assert!(log.materialize().active_leases.contains_key(&lease.lease_id));
+
+    let ev_bump = SignedEvent::create(
+        &phone_key,
+        log.heads(),
+        3,
+        EventPayload::EpochBumped {
+            authority_scope: "prod-ssh".into(),
+            new_epoch: 2,
+            reason: "agent session ended".into(),
+        },
+    )
+    .unwrap();
+    log.append(ev_bump).unwrap();
+    let state = log.materialize();
+    assert_eq!(state.authority_epochs.get("prod-ssh"), Some(&2));
+    assert!(!state.active_leases.contains_key(&lease.lease_id));
+}
+
+#[test]
+fn threshold_recovery_reconstructs_wrapping_key_and_rejects_tampering() {
+    let phone_key = test_key(1);
+    let capsule = PolicyCapsule {
+        stable_id: [99u8; 16],
+        relying_party_id: "recovery-root".into(),
+        account_hint: "ashroxy".into(),
+        password_policy: PasswordPolicy::default(),
+        rotation_epoch: 4,
+        preferred_credential: CredentialKind::SshEd25519,
+        passkey_credential_id: None,
+        imported_secret: Some(b"totp-seed-123".to_vec()),
+        tombstone: false,
+    };
+
+    let bundle = create_recovery_bundle(&capsule, 2, 3, 1, &phone_key).unwrap();
+    assert_eq!(bundle.shares.len(), 3);
+
+    // Any 2 of 3 shares recover the capsule.
+    let recovered = recover_capsule_from_shares(
+        &bundle.sealed_capsule,
+        &[bundle.shares[0].clone(), bundle.shares[2].clone()],
+        Some(&phone_key.verifying_key().to_bytes()),
+    )
+    .unwrap();
+    assert_eq!(recovered, capsule);
+
+    // 1 share is rejected.
+    assert!(matches!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &bundle.shares[..1], None),
+        Err(ZenvError::InvalidRecoveryShare(_))
+    ));
+
+    // Tampering with share payload fails signature verification before reconstruction.
+    let mut tampered = bundle.shares[1].clone();
+    tampered.share_bytes[0] ^= 0xFF;
+    assert!(matches!(
+        recover_capsule_from_shares(
+            &bundle.sealed_capsule,
+            &[bundle.shares[0].clone(), tampered],
+            None
+        ),
+        Err(ZenvError::InvalidSignature)
     ));
 }

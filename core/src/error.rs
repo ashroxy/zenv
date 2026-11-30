@@ -14,6 +14,9 @@ pub enum ZenvError {
     HashMismatch,
     UnauthorizedDevice,
     MissingParent,
+    LeaseExpired,
+    LeaseStaleEpoch,
+    InvalidRecoveryShare(&'static str),
 }
 
 impl fmt::Display for ZenvError {
@@ -31,6 +34,9 @@ impl fmt::Display for ZenvError {
             Self::HashMismatch => f.write_str("event content hash does not match payload"),
             Self::UnauthorizedDevice => f.write_str("device is not authorized in event lineage"),
             Self::MissingParent => f.write_str("event references an unknown parent hash"),
+            Self::LeaseExpired => f.write_str("capability lease has expired"),
+            Self::LeaseStaleEpoch => f.write_str("capability lease epoch has been revoked"),
+            Self::InvalidRecoveryShare(reason) => write!(f, "invalid recovery share: {reason}"),
         }
     }
 }

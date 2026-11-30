@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::capsule::SealedCapsule;
 use crate::error::ZenvError;
+use crate::lease::IssuedLease;
 
 const EVENT_HASH_DOMAIN: &[u8] = b"zenv/v2/event:";
 
@@ -21,6 +22,9 @@ pub enum EventPayload {
     RevokeDevice { device: DeviceKey, reason: String },
     UpsertCapsule { capsule: SealedCapsule },
     DeleteCapsule { stable_id: StableId },
+    LeaseIssued { lease: IssuedLease },
+    LeaseRevoked { lease_id: StableId, revocation_epoch: u32, reason: String },
+    EpochBumped { authority_scope: String, new_epoch: u32, reason: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +65,9 @@ pub struct MaterializedState {
     pub active_devices: BTreeMap<DeviceKey, String>,
     pub revoked_devices: BTreeMap<DeviceKey, String>,
     pub entries: BTreeMap<StableId, EntryResolution>,
+    pub authority_epochs: BTreeMap<String, u32>,
+    pub active_leases: BTreeMap<StableId, IssuedLease>,
+    pub revoked_leases: BTreeMap<StableId, String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -253,6 +260,9 @@ impl EventLog {
         let mut active_devices = BTreeMap::new();
         let mut revoked_devices = BTreeMap::new();
         let mut entry_events: BTreeMap<StableId, Vec<EventId>> = BTreeMap::new();
+        let mut authority_epochs: BTreeMap<String, u32> = BTreeMap::new();
+        let mut active_leases: BTreeMap<StableId, IssuedLease> = BTreeMap::new();
+        let mut revoked_leases: BTreeMap<StableId, String> = BTreeMap::new();
 
         for id in &order {
             let Some(ev) = self.events.get(id) else {
@@ -274,8 +284,29 @@ impl EventLog {
                 EventPayload::DeleteCapsule { stable_id } => {
                     entry_events.entry(*stable_id).or_default().push(*id);
                 }
+                EventPayload::LeaseIssued { lease } => {
+                    if !revoked_leases.contains_key(&lease.lease_id) {
+                        active_leases.insert(lease.lease_id, lease.clone());
+                    }
+                }
+                EventPayload::LeaseRevoked { lease_id, reason, .. } => {
+                    active_leases.remove(lease_id);
+                    revoked_leases.insert(*lease_id, reason.clone());
+                }
+                EventPayload::EpochBumped { authority_scope, new_epoch, .. } => {
+                    let entry = authority_epochs.entry(authority_scope.clone()).or_insert(0);
+                    if *new_epoch > *entry {
+                        *entry = *new_epoch;
+                    }
+                }
             }
         }
+
+        // Drop any lease whose authority scope has moved past the lease's epoch.
+        active_leases.retain(|_, lease| {
+            let current = authority_epochs.get(&lease.authority_scope).copied().unwrap_or(0);
+            lease.revocation_epoch >= current
+        });
 
         let mut entries = BTreeMap::new();
         for (stable_id, ids) in entry_events {
@@ -286,6 +317,9 @@ impl EventLog {
             active_devices,
             revoked_devices,
             entries,
+            authority_epochs,
+            active_leases,
+            revoked_leases,
         }
     }
 

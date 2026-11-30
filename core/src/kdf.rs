@@ -95,6 +95,10 @@ pub enum DerivationPath<'a> {
     VaultCapsule {
         scope: &'a str,
     },
+    SshAuthorityCa {
+        scope: &'a str,
+        epoch: u32,
+    },
 }
 
 /// Derives the 32-byte identity root using Argon2id and optionally mixes a
@@ -178,6 +182,11 @@ pub fn derive_child_bytes<const N: usize>(
         DerivationPath::VaultCapsule { scope } => {
             push_len_prefixed(&mut info, b"zenv/v2/capsule");
             push_len_prefixed(&mut info, scope.as_bytes());
+        }
+        DerivationPath::SshAuthorityCa { scope, epoch } => {
+            push_len_prefixed(&mut info, b"zenv/v2/ssh-ca");
+            push_len_prefixed(&mut info, scope.as_bytes());
+            info.extend_from_slice(&epoch.to_be_bytes());
         }
     }
 
