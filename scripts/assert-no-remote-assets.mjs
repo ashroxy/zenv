@@ -29,7 +29,7 @@ const ROOT = process.cwd();
 const SCAN_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.json', '.xml', '.gradle']);
 
 /** Never recurse into these. */
-const IGNORED_DIRS = new Set(['node_modules', 'dist', '.git', 'android/.gradle', 'build', 'coverage', 'ios', 'Pods']);
+const IGNORED_DIRS = new Set(['node_modules', 'dist', '.git', 'android/.gradle', 'build', 'coverage', 'ios', 'Pods', '.agents', '.claude', 'demo-video']);
 
 /** Tokens that mean a third-party remote/Google dependency crept back in. */
 const FORBIDDEN_TOKENS = [

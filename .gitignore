@@ -50,3 +50,12 @@ graphify-out/
 # Native Rust JNI outputs (built from core-jni/ via NDK)
 android/app/src/main/jniLibs/
 public/zenv_wasm.wasm
+
+# Demo video workspace outputs
+demo-video/node_modules/
+demo-video/out/
+demo-video/renders/
+.agents/
+demo-video/.agents/
+demo-video/.cache/
+.claude/
