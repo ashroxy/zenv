@@ -30,6 +30,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Setup Rust (wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Build zenv-wasm
+        run: |
+          cargo build --manifest-path core-wasm/Cargo.toml --target wasm32-unknown-unknown --release
+          cp core-wasm/target/wasm32-unknown-unknown/release/zenv_wasm.wasm public/zenv_wasm.wasm
+
       - name: Install dependencies
         run: npm ci
 
