@@ -21,9 +21,10 @@ import SettingsPage from './components/Settings';
 import Manual from './components/Manual';
 import EditAccountModal from './components/EditAccountModal';
 import Intro from './components/Intro';
+import Authority from './components/Authority';
 import UserSelect from './components/UserSelect';
 import ErrorBoundary from './components/ErrorBoundary';
-import { Shield, Key, Settings as SettingsIcon, BookOpen, EyeOff } from './components/Icons';
+import { Shield, Key, Settings as SettingsIcon, BookOpen, EyeOff, Terminal } from './components/Icons';
 import { useAutoLock } from './hooks/useAutoLock';
 
 /** Debounce before deriving a key from the master-key field, so a fast typist
@@ -322,6 +323,11 @@ const App: React.FC = () => {
                   />
                 </ErrorBoundary>
                 )}
+                {activeTab === 'authority' && (
+                <ErrorBoundary>
+                  <Authority masterKey={masterKey} setMasterKey={setMasterKey} />
+                </ErrorBoundary>
+                )}
                 {activeTab === 'manual' && <Manual />}
                 {activeTab === 'settings' && (
                 <ErrorBoundary>
@@ -344,6 +350,7 @@ const App: React.FC = () => {
                 {[
                     { id: 'vault', icon: Shield, label: 'Vault' },
                     { id: 'generator', icon: Key, label: 'Gen' },
+                    { id: 'authority', icon: Terminal, label: 'Auth' },
                     { id: 'manual', icon: BookOpen, label: 'Guide' },
                     { id: 'settings', icon: SettingsIcon, label: 'Settings' },
                 ].map((item) => (

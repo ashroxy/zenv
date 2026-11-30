@@ -46,7 +46,7 @@ export interface UserProfile {
   created: number;
 }
 
-export type TabView = 'vault' | 'generator' | 'manual' | 'settings';
+export type TabView = 'vault' | 'generator' | 'authority' | 'manual' | 'settings';
 
 /** Bumped whenever the on-disk recipe shape changes incompatibly. */
 export const RECIPE_SCHEMA_VERSION = 2;
