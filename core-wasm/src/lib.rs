@@ -4,6 +4,7 @@
 use core::slice;
 use std::alloc::{alloc, dealloc, Layout};
 
+#[link(wasm_import_module = "env")]
 extern "C" {
     fn zenv_random_fill(ptr: u32, len: u32) -> i32;
 }
