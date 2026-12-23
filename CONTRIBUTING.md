@@ -8,7 +8,7 @@ Before contributing, please ensure:
 
 - You have a clear understanding of the project's security and cryptographic guarantees
 - You are familiar with the existing code patterns and TypeScript conventions
-- You have Node.js 18+ and the Android SDK installed if you plan to build the Android app
+- You have Node.js 22+ (required for Capacitor CLI compatibility) and the Android SDK installed if you plan to build the Android app
 
 ## Getting Started
 

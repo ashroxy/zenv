@@ -13,7 +13,7 @@ This document describes the security model, responsibilities, and procedures for
 
 2. **Offline Enforced by the OS**
    - Release builds omit `android.permission.INTERNET`
-   - Web CSP production config enforces `connect-src 'none'`
+   - Web CSP production config enforces `connect-src 'self'` (zero external origins; allows loading the bundled local `zenv_wasm.wasm`)
    - All cryptographic operations happen locally on the device
 
 3. **Memory Protection**
@@ -119,11 +119,11 @@ We follow coordinated disclosure practices:
 
 ### Automated Checks
 
-The project includes comprehensive security verification through the `npm run verify` script, which runs:
+The project runs automated security verification through `npm run verify`:
 
 1. **TypeScript Typecheck** (`tsc --noEmit`)
 2. **ESLint** (code style and potential security issues)
-3. **Vitest** (69+ security‑related unit tests)
+3. **Vitest** (77 unit tests across crypto, storage, clipboard, and WASM bindings)
 4. **Production Build** (bundle analysis for secrets)
 5. **No Secrets Scan** (regex scan of distribution artifacts)
 6. **No Remote Assets Check** (verifies zero CDN URLs in source and bundle)

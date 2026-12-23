@@ -67,7 +67,7 @@ ZenV enforces offline operation across four independent layers:
 | :--- | :--- | :--- |
 | **Android OS Manifest** | `android.permission.INTERNET` is absent from the compiled release APK. | `aapt2 dump permissions app-release.apk` / `npm run verify:android-manifests` |
 | **Android Hardware Keystore** | `ZenvKeystore` wraps the local AES-256-GCM device key in StrongBox (TEE fallback). | [`ZenvKeystore.java`](android/app/src/main/java/com/zenv/app/ZenvKeystore.java) |
-| **Web Content Security Policy** | Production CSP sets `connect-src 'none'` and bundles fonts locally (`Inter`, `JetBrains Mono`). | [`vite.config.ts`](vite.config.ts) / `npm run verify:no-remote-assets` |
+| **Web Content Security Policy** | Production CSP sets `connect-src 'self'` for local WASM loading (zero external origins) and bundles fonts locally (`Inter`, `JetBrains Mono`). | [`vite.config.ts`](vite.config.ts) / `npm run verify:no-remote-assets` |
 | **Rust Memory Safety** | `zenv-core` (`Argon2id`, `XChaCha20-Poly1305`, `Ed25519`) clears keys on drop via `zeroize`. | [`core/src/kdf.rs`](core/src/kdf.rs) / `cargo test` |
 
 ---
@@ -94,12 +94,14 @@ zenv/
 ├── core/                  # Pure-Rust cryptographic core (Argon2id, HKDF, leases, CRDT log, GF(256) recovery)
 ├── core-wasm/             # Minimal linear-memory WASM bridge for Web/PWA
 ├── core-jni/              # Android NDK JNI bridge for native execution
+├── agentd/                # Local Rust CLI daemon for verifying and enforcing leased capabilities
 ├── android/               # Capacitor + native Java (ZenvKeystore, ZenvAutofillService, ZenvCoreBridge)
 ├── components/            # React OLED UI (Vault, Generator, Authority, Settings)
 ├── services/              # TypeScript WASM bridge, storage encryption, clipboard timer
 ├── hooks/                 # Auto-lock & session lifecycle hooks
-├── scripts/               # Build-time security assertions (no secrets, no remote assets, manifests)
-└── demo-video/            # Remotion + pure-time Canvas motion graphics & voiceover pipeline
+├── src/ratchet/           # Landing page and access-console frontend (HTML, CSS, JS)
+├── public/ratchet/        # CSP-safe runtime scripts loaded by the web shell
+└── scripts/               # Build-time security assertions (no secrets, no remote assets, manifests)
 ```
 
 ---
@@ -109,7 +111,7 @@ zenv/
 ### Web & WASM
 ```bash
 npm install
-npm run verify      # typecheck + eslint + 72 vitest tests + production build + security checks
+npm run verify      # typecheck + eslint + 77 vitest tests + production build + security checks
 ```
 
 ### Rust Core (`zenv-core`)
