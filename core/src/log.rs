@@ -23,6 +23,8 @@ pub enum EventPayload {
     UpsertCapsule { capsule: SealedCapsule },
     DeleteCapsule { stable_id: StableId },
     LeaseIssued { lease: IssuedLease },
+    LeaseAttenuated { lease_id: StableId, depth: u8, delegate_pk: DeviceKey, read_only: bool },
+    LeaseVerified { lease_id: StableId, depth: u8, valid: bool },
     LeaseRevoked { lease_id: StableId, revocation_epoch: u32, reason: String },
     EpochBumped { authority_scope: String, new_epoch: u32, reason: String },
 }
@@ -289,6 +291,7 @@ impl EventLog {
                         active_leases.insert(lease.lease_id, lease.clone());
                     }
                 }
+                EventPayload::LeaseAttenuated { .. } | EventPayload::LeaseVerified { .. } => {}
                 EventPayload::LeaseRevoked { lease_id, reason, .. } => {
                     active_leases.remove(lease_id);
                     revoked_leases.insert(*lease_id, reason.clone());
@@ -451,4 +454,19 @@ impl EventLog {
         }
         out
     }
+}
+
+/// Verifies every signature, event hash, parent reference, and device authorization
+/// across a receipt bundle in slice order, returning the verified event IDs.
+pub fn verify_receipt_bundle(events: &[SignedEvent]) -> Result<Vec<EventId>, ZenvError> {
+    if events.is_empty() {
+        return Err(ZenvError::InvalidPolicy("receipt log is empty"));
+    }
+    let mut log = EventLog::new();
+    let mut verified_ids = Vec::with_capacity(events.len());
+    for event in events {
+        log.append(event.clone())?;
+        verified_ids.push(event.id);
+    }
+    Ok(verified_ids)
 }

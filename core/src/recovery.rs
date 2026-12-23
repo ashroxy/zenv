@@ -3,9 +3,16 @@
 
 use std::collections::HashSet;
 
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use hkdf::Hkdf;
+use ml_kem::kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey};
+use ml_kem::{Ciphertext, Encoded, EncodedSizeUser, KemCore, MlKem768, MlKem768Params};
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
+use sha2::Sha256;
+use x25519_dalek::{EphemeralSecret, PublicKey as X25519PublicKey, StaticSecret};
 use zeroize::Zeroize;
 
 use crate::capsule::{open_capsule, seal_capsule, PolicyCapsule, SealedCapsule};
@@ -14,6 +21,9 @@ use crate::kdf::SecretKey;
 
 const RECOVERY_COMMIT_DOMAIN: &[u8] = b"zenv/v2/recovery-commit:";
 const RECOVERY_SHARE_DOMAIN: &[u8] = b"zenv/v2/recovery-share:";
+const PQ_HYBRID_SEAL_SALT: &[u8] = b"zenv/v2/pq-hybrid-seal:";
+const PQ_HYBRID_SEAL_INFO: &[u8] = b"x25519+mlkem768+xchacha20poly1305";
+const PQ_HYBRID_VERSION: u8 = 2;
 const MAX_SHARES: u8 = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -305,4 +315,164 @@ fn gf_inv(a: u8) -> u8 {
         exp >>= 1;
     }
     result
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PqHybridKeypair {
+    pub x25519_public_hex: String,
+    pub x25519_secret_hex: String,
+    pub mlkem768_ek_hex: String,
+    pub mlkem768_dk_hex: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PqHybridEnvelope {
+    pub version: u8,
+    pub x25519_ephemeral_pk: [u8; 32],
+    pub mlkem768_ct: Vec<u8>,
+    pub nonce: [u8; 24],
+    pub ciphertext: Vec<u8>,
+}
+
+/// Generates an X25519 + ML-KEM-768 hybrid keypair for post-quantum archive sealing.
+pub fn generate_pq_hybrid_keypair() -> Result<PqHybridKeypair, ZenvError> {
+    let x25519_sk = StaticSecret::random_from_rng(OsRng);
+    let x25519_pk = X25519PublicKey::from(&x25519_sk);
+    let mut x25519_sk_bytes = x25519_sk.to_bytes();
+
+    let (dk, ek) = MlKem768::generate(&mut OsRng);
+    let mut dk_bytes = dk.as_bytes();
+    let ek_bytes = ek.as_bytes();
+
+    let kp = PqHybridKeypair {
+        x25519_public_hex: hex::encode(x25519_pk.as_bytes()),
+        x25519_secret_hex: hex::encode(x25519_sk_bytes),
+        mlkem768_ek_hex: hex::encode(ek_bytes.as_slice()),
+        mlkem768_dk_hex: hex::encode(dk_bytes.as_slice()),
+    };
+
+    x25519_sk_bytes.zeroize();
+    dk_bytes.as_mut_slice().zeroize();
+    Ok(kp)
+}
+
+fn derive_pq_hybrid_key(
+    classical_ss: &[u8; 32],
+    pq_ss: &[u8],
+) -> Result<[u8; 32], ZenvError> {
+    if pq_ss.len() != 32 {
+        return Err(ZenvError::CryptoFailure("invalid ml-kem shared secret length"));
+    }
+    let mut ikm = [0u8; 64];
+    ikm[..32].copy_from_slice(classical_ss);
+    ikm[32..].copy_from_slice(pq_ss);
+
+    let hk = Hkdf::<Sha256>::new(Some(PQ_HYBRID_SEAL_SALT), &ikm);
+    let mut key = [0u8; 32];
+    let res = hk.expand(PQ_HYBRID_SEAL_INFO, &mut key);
+    ikm.zeroize();
+    res.map_err(|_| ZenvError::CryptoFailure("pq-hybrid-hkdf"))?;
+    Ok(key)
+}
+
+fn build_pq_aad(x25519_ephemeral_pk: &[u8; 32], mlkem768_ct: &[u8]) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(32 + mlkem768_ct.len());
+    aad.extend_from_slice(x25519_ephemeral_pk);
+    aad.extend_from_slice(mlkem768_ct);
+    aad
+}
+
+/// Seals `plaintext` using ephemeral X25519 ECDH + ML-KEM-768 KEM combined via HKDF-SHA256
+/// and authenticated with XChaCha20-Poly1305.
+pub fn hybrid_seal_pq(
+    x25519_pk: &[u8; 32],
+    mlkem768_ek_bytes: &[u8],
+    plaintext: &[u8],
+) -> Result<PqHybridEnvelope, ZenvError> {
+    let ek_encoded = Encoded::<EncapsulationKey<MlKem768Params>>::try_from(mlkem768_ek_bytes)
+        .map_err(|_| ZenvError::Encoding("invalid ml-kem-768 encapsulation key length"))?;
+    let ek = EncapsulationKey::<MlKem768Params>::from_bytes(&ek_encoded);
+
+    let (ct, mut pq_ss) = ek
+        .encapsulate(&mut OsRng)
+        .map_err(|_| ZenvError::CryptoFailure("ml-kem-768 encapsulate"))?;
+
+    let eph_sk = EphemeralSecret::random_from_rng(OsRng);
+    let eph_pk = X25519PublicKey::from(&eph_sk);
+    let recipient_pk = X25519PublicKey::from(*x25519_pk);
+    let classical_ss = eph_sk.diffie_hellman(&recipient_pk);
+
+    let key_res = derive_pq_hybrid_key(classical_ss.as_bytes(), pq_ss.as_slice());
+    pq_ss.as_mut_slice().zeroize();
+    let mut aead_key = key_res?;
+
+    let mut nonce = [0u8; 24];
+    OsRng.fill_bytes(&mut nonce);
+
+    let mlkem768_ct = ct.as_slice().to_vec();
+    let x25519_ephemeral_pk = *eph_pk.as_bytes();
+    let aad = build_pq_aad(&x25519_ephemeral_pk, &mlkem768_ct);
+
+    let cipher = XChaCha20Poly1305::new((&aead_key).into());
+    let enc_res = cipher.encrypt(
+        XNonce::from_slice(&nonce),
+        Payload {
+            msg: plaintext,
+            aad: &aad,
+        },
+    );
+    aead_key.zeroize();
+
+    let ciphertext = enc_res.map_err(|_| ZenvError::CryptoFailure("pq-hybrid-seal"))?;
+    Ok(PqHybridEnvelope {
+        version: PQ_HYBRID_VERSION,
+        x25519_ephemeral_pk,
+        mlkem768_ct,
+        nonce,
+        ciphertext,
+    })
+}
+
+/// Opens a `PqHybridEnvelope` using the recipient's X25519 secret and ML-KEM-768 decapsulation key.
+pub fn hybrid_open_pq(
+    x25519_sk: &[u8; 32],
+    mlkem768_dk_bytes: &[u8],
+    env: &PqHybridEnvelope,
+) -> Result<Vec<u8>, ZenvError> {
+    if env.version != PQ_HYBRID_VERSION {
+        return Err(ZenvError::Encoding("unsupported pq-hybrid envelope version"));
+    }
+
+    let mut dk_encoded = Encoded::<DecapsulationKey<MlKem768Params>>::try_from(mlkem768_dk_bytes)
+        .map_err(|_| ZenvError::Encoding("invalid ml-kem-768 decapsulation key length"))?;
+    let dk = DecapsulationKey::<MlKem768Params>::from_bytes(&dk_encoded);
+    dk_encoded.as_mut_slice().zeroize();
+
+    let ct = Ciphertext::<MlKem768>::try_from(env.mlkem768_ct.as_slice())
+        .map_err(|_| ZenvError::Encoding("invalid ml-kem-768 ciphertext length"))?;
+
+    let mut pq_ss = dk
+        .decapsulate(&ct)
+        .map_err(|_| ZenvError::CryptoFailure("ml-kem-768 decapsulate"))?;
+
+    let static_sk = StaticSecret::from(*x25519_sk);
+    let eph_pk = X25519PublicKey::from(env.x25519_ephemeral_pk);
+    let classical_ss = static_sk.diffie_hellman(&eph_pk);
+
+    let key_res = derive_pq_hybrid_key(classical_ss.as_bytes(), pq_ss.as_slice());
+    pq_ss.as_mut_slice().zeroize();
+    let mut aead_key = key_res?;
+
+    let aad = build_pq_aad(&env.x25519_ephemeral_pk, &env.mlkem768_ct);
+    let cipher = XChaCha20Poly1305::new((&aead_key).into());
+    let dec_res = cipher.decrypt(
+        XNonce::from_slice(&env.nonce),
+        Payload {
+            msg: &env.ciphertext,
+            aad: &aad,
+        },
+    );
+    aead_key.zeroize();
+
+    dec_res.map_err(|_| ZenvError::CryptoFailure("pq-hybrid-open"))
 }

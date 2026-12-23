@@ -12,9 +12,12 @@ use crate::error::ZenvError;
 use crate::kdf::{derive_child_bytes, DerivationPath, SecretKey};
 
 pub const MAX_LEASE_TTL_SECS: u64 = 24 * 60 * 60;
+pub const MAX_DELEGATION_DEPTH: u8 = 16;
 const SSH_CERT_TYPE_USER: u32 = 1;
 const SSH_CERT_ALGO: &[u8] = b"ssh-ed25519-cert-v01@openssh.com";
 const LEASE_TOKEN_DOMAIN: &[u8] = b"zenv/v2/lease-token:";
+const PLAN_HASH_DOMAIN: &[u8] = b"zenv/v2/plan-hash:";
+const DELEGATION_LINK_DOMAIN: &[u8] = b"zenv/v2/delegation:";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LeaseCredentialType {
@@ -32,6 +35,8 @@ pub struct LeaseRequest {
     pub scope: String,
     pub requested_ttl_secs: u64,
     pub force_command: Option<String>,
+    #[serde(default)]
+    pub plan_hash_hex: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +53,34 @@ pub struct IssuedLease {
     pub revocation_epoch: u32,
     pub certificate_openssh: Option<String>,
     pub token_signature: Vec<u8>,
+    #[serde(default)]
+    pub plan_hash_hex: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CapabilityCaveat {
+    pub allowed_audience: Option<String>,
+    pub allowed_command_prefix: Option<String>,
+    pub plan_hash_hex: Option<String>,
+    pub read_only: bool,
+    pub max_expires_at: u64,
+    pub max_delegation_depth: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DelegationLink {
+    pub link_id: [u8; 16],
+    pub delegator_public_key: [u8; 32],
+    pub delegate_public_key: [u8; 32],
+    pub caveat: CapabilityCaveat,
+    pub issued_at: u64,
+    pub signature: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttenuatedLease {
+    pub root: IssuedLease,
+    pub links: Vec<DelegationLink>,
 }
 
 #[derive(Serialize)]
@@ -61,6 +94,7 @@ struct LeaseClaimRef<'a> {
     issued_at: u64,
     expires_at: u64,
     revocation_epoch: u32,
+    plan_hash_hex: Option<&'a str>,
 }
 
 /// Derives the Authority CA public key for a scope + epoch so remote SSH servers
@@ -141,6 +175,7 @@ pub fn issue_capability_lease(
         now_unix,
         expires_at,
         authority_epoch,
+        req.plan_hash_hex.as_deref(),
     )?;
     let sig: Signature = ca_signing.sign(&claim_bytes);
 
@@ -157,6 +192,7 @@ pub fn issue_capability_lease(
         revocation_epoch: authority_epoch,
         certificate_openssh,
         token_signature: sig.to_bytes().to_vec(),
+        plan_hash_hex: req.plan_hash_hex.clone(),
     })
 }
 
@@ -183,6 +219,7 @@ pub fn verify_lease(
         lease.issued_at,
         lease.expires_at,
         lease.revocation_epoch,
+        lease.plan_hash_hex.as_deref(),
     )?;
 
     let vk = VerifyingKey::from_bytes(&lease.authority_public_key)
@@ -197,6 +234,241 @@ pub fn verify_lease(
         .map_err(|_| ZenvError::InvalidSignature)
 }
 
+/// Computes a domain-separated BLAKE3 plan hash over length-prefixed execution fields.
+pub fn compute_plan_hash(
+    target: &str,
+    principal: &str,
+    command: &str,
+    args_canonical: &str,
+) -> String {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(PLAN_HASH_DOMAIN);
+    for field in [target, principal, command, args_canonical] {
+        hasher.update(&(field.len() as u64).to_le_bytes());
+        hasher.update(field.as_bytes());
+    }
+    let hash = hasher.finalize();
+    hex::encode(hash.as_bytes())
+}
+
+/// Appends an offline-attenuated delegation link signed by the current leaf key.
+pub fn attenuate_lease(
+    chain: &AttenuatedLease,
+    delegator_signing_key_bytes: &[u8; 32],
+    delegate_public_key: [u8; 32],
+    caveat: CapabilityCaveat,
+    now_unix: u64,
+) -> Result<AttenuatedLease, ZenvError> {
+    let parent_caveat =
+        verify_attenuated_lease(chain, chain.root.revocation_epoch, now_unix, None)?;
+
+    if caveat.max_expires_at <= now_unix {
+        return Err(ZenvError::LeaseExpired);
+    }
+
+    let _ = narrow_caveat(&parent_caveat, &caveat, chain.links.len() + 1)?;
+
+    let mut key_copy = *delegator_signing_key_bytes;
+    let signing_key = SigningKey::from_bytes(&key_copy);
+    key_copy.zeroize();
+    let delegator_pk = signing_key.verifying_key().to_bytes();
+
+    let expected_leaf_pk = chain
+        .links
+        .last()
+        .map_or(chain.root.subject_public_key, |link| link.delegate_public_key);
+    if delegator_pk != expected_leaf_pk {
+        return Err(ZenvError::UnauthorizedDevice);
+    }
+
+    let link_index = u32::try_from(chain.links.len())
+        .map_err(|_| ZenvError::InvalidPolicy("delegation chain index overflow"))?;
+    let msg = canonical_delegation_bytes(
+        &chain.root.lease_id,
+        link_index,
+        &delegator_pk,
+        &delegate_public_key,
+        &caveat,
+        now_unix,
+    )?;
+    let sig: Signature = signing_key.sign(&msg);
+
+    let mut link_id = [0u8; 16];
+    OsRng.fill_bytes(&mut link_id);
+
+    let mut links = chain.links.clone();
+    links.push(DelegationLink {
+        link_id,
+        delegator_public_key: delegator_pk,
+        delegate_public_key,
+        caveat,
+        issued_at: now_unix,
+        signature: sig.to_bytes().to_vec(),
+    });
+
+    Ok(AttenuatedLease {
+        root: chain.root.clone(),
+        links,
+    })
+}
+
+/// Verifies the root lease, every delegation signature, monotonic narrowing, and optional plan-hash pinning.
+pub fn verify_attenuated_lease(
+    chain: &AttenuatedLease,
+    current_epoch: u32,
+    now_unix: u64,
+    expected_plan_hash: Option<&str>,
+) -> Result<CapabilityCaveat, ZenvError> {
+    verify_lease(&chain.root, current_epoch, now_unix)?;
+
+    if let (Some(expected), Some(pinned)) = (expected_plan_hash, chain.root.plan_hash_hex.as_deref()) {
+        if pinned != expected {
+            return Err(ZenvError::HashMismatch);
+        }
+    }
+
+    let mut effective = root_caveat(&chain.root);
+    let mut expected_delegator_pk = chain.root.subject_public_key;
+
+    for (idx, link) in chain.links.iter().enumerate() {
+        if link.delegator_public_key != expected_delegator_pk {
+            return Err(ZenvError::UnauthorizedDevice);
+        }
+
+        let link_index = u32::try_from(idx)
+            .map_err(|_| ZenvError::InvalidPolicy("delegation chain index overflow"))?;
+        let msg = canonical_delegation_bytes(
+            &chain.root.lease_id,
+            link_index,
+            &link.delegator_public_key,
+            &link.delegate_public_key,
+            &link.caveat,
+            link.issued_at,
+        )?;
+        let vk = VerifyingKey::from_bytes(&link.delegator_public_key)
+            .map_err(|_| ZenvError::InvalidSignature)?;
+        let sig_bytes: [u8; 64] = link
+            .signature
+            .as_slice()
+            .try_into()
+            .map_err(|_| ZenvError::InvalidSignature)?;
+        let sig = Signature::from_bytes(&sig_bytes);
+        vk.verify(&msg, &sig)
+            .map_err(|_| ZenvError::InvalidSignature)?;
+
+        effective = narrow_caveat(&effective, &link.caveat, idx + 1)?;
+        if now_unix < link.issued_at || now_unix >= effective.max_expires_at {
+            return Err(ZenvError::LeaseExpired);
+        }
+
+        expected_delegator_pk = link.delegate_public_key;
+    }
+
+    if let Some(expected) = expected_plan_hash {
+        if effective.plan_hash_hex.as_deref() != Some(expected) {
+            return Err(ZenvError::HashMismatch);
+        }
+    }
+
+    Ok(effective)
+}
+
+fn root_caveat(root: &IssuedLease) -> CapabilityCaveat {
+    CapabilityCaveat {
+        allowed_audience: (!root.audience.is_empty()).then(|| root.audience.clone()),
+        allowed_command_prefix: None,
+        plan_hash_hex: root.plan_hash_hex.clone(),
+        read_only: false,
+        max_expires_at: root.expires_at,
+        max_delegation_depth: MAX_DELEGATION_DEPTH,
+    }
+}
+
+fn narrow_caveat(
+    parent: &CapabilityCaveat,
+    child: &CapabilityCaveat,
+    link_depth: usize,
+) -> Result<CapabilityCaveat, ZenvError> {
+    if child.max_delegation_depth > MAX_DELEGATION_DEPTH {
+        return Err(ZenvError::InvalidPolicy("delegation depth exceeds maximum"));
+    }
+    if link_depth > usize::from(parent.max_delegation_depth)
+        || child.max_delegation_depth > parent.max_delegation_depth
+    {
+        return Err(ZenvError::InvalidPolicy("delegation depth exceeds parent limit"));
+    }
+    if child.max_expires_at > parent.max_expires_at {
+        return Err(ZenvError::InvalidPolicy("caveat extends lease expiry"));
+    }
+    if parent.read_only && !child.read_only {
+        return Err(ZenvError::InvalidPolicy("cannot clear read_only caveat"));
+    }
+
+    let allowed_audience = match (&parent.allowed_audience, &child.allowed_audience) {
+        (Some(p_aud), None) => Some(p_aud.clone()),
+        (Some(p_aud), Some(c_aud)) if c_aud == p_aud => Some(p_aud.clone()),
+        (Some(_), Some(_)) => {
+            return Err(ZenvError::InvalidPolicy("cannot switch pinned audience"));
+        }
+        (None, Some(c_aud)) => {
+            if c_aud.trim().is_empty() {
+                return Err(ZenvError::InvalidPolicy("allowed_audience cannot be empty"));
+            }
+            Some(c_aud.clone())
+        }
+        (None, None) => None,
+    };
+
+    let allowed_command_prefix = match (&parent.allowed_command_prefix, &child.allowed_command_prefix) {
+        (Some(p_cmd), None) => Some(p_cmd.clone()),
+        (Some(p_cmd), Some(c_cmd)) if c_cmd.starts_with(p_cmd.as_str()) => Some(c_cmd.clone()),
+        (Some(_), Some(_)) => {
+            return Err(ZenvError::InvalidPolicy("cannot widen command prefix"));
+        }
+        (None, Some(c_cmd)) => Some(c_cmd.clone()),
+        (None, None) => None,
+    };
+
+    let plan_hash_hex = match (&parent.plan_hash_hex, &child.plan_hash_hex) {
+        (Some(p_hash), None) => Some(p_hash.clone()),
+        (Some(p_hash), Some(c_hash)) if c_hash == p_hash => Some(p_hash.clone()),
+        (Some(_), Some(_)) => {
+            return Err(ZenvError::InvalidPolicy("cannot alter pinned plan hash"));
+        }
+        (None, Some(c_hash)) => Some(c_hash.clone()),
+        (None, None) => None,
+    };
+
+    Ok(CapabilityCaveat {
+        allowed_audience,
+        allowed_command_prefix,
+        plan_hash_hex,
+        read_only: parent.read_only || child.read_only,
+        max_expires_at: child.max_expires_at,
+        max_delegation_depth: child.max_delegation_depth,
+    })
+}
+
+fn canonical_delegation_bytes(
+    lease_id: &[u8; 16],
+    link_index: u32,
+    delegator_pk: &[u8; 32],
+    delegate_pk: &[u8; 32],
+    caveat: &CapabilityCaveat,
+    issued_at: u64,
+) -> Result<Vec<u8>, ZenvError> {
+    postcard::to_allocvec(&(
+        DELEGATION_LINK_DOMAIN,
+        lease_id,
+        link_index,
+        delegator_pk,
+        delegate_pk,
+        caveat,
+        issued_at,
+    ))
+    .map_err(|_| ZenvError::Encoding("encode delegation link"))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn canonical_claim_bytes(
     lease_id: &[u8; 16],
@@ -208,6 +480,7 @@ fn canonical_claim_bytes(
     issued_at: u64,
     expires_at: u64,
     revocation_epoch: u32,
+    plan_hash_hex: Option<&str>,
 ) -> Result<Vec<u8>, ZenvError> {
     let encoded = postcard::to_allocvec(&LeaseClaimRef {
         lease_id,
@@ -219,6 +492,7 @@ fn canonical_claim_bytes(
         issued_at,
         expires_at,
         revocation_epoch,
+        plan_hash_hex,
     })
     .map_err(|_| ZenvError::Encoding("encode lease claim"))?;
 

@@ -22,10 +22,40 @@ export interface AgeResult {
 export interface LeaseResult {
   lease_id_hex: string;
   authority_ca_public_key: string;
+  subject_signing_key_hex: string;
   certificate_openssh: string | null;
   expires_at: number;
   revocation_epoch: number;
   lease: unknown;
+}
+
+export interface CapabilityCaveat {
+  allowed_audience: string | null;
+  allowed_command_prefix: string | null;
+  plan_hash_hex: string | null;
+  read_only: boolean;
+  max_expires_at: number;
+  max_delegation_depth: number;
+}
+
+export interface DelegationLink {
+  link_id: number[];
+  delegator_public_key: number[];
+  delegate_public_key: number[];
+  caveat: CapabilityCaveat;
+  issued_at: number;
+  signature: number[];
+}
+
+export interface AttenuatedLease {
+  root: unknown;
+  links: DelegationLink[];
+}
+
+export interface VerifyAttenuatedLeaseResult {
+  valid: boolean;
+  effective_caveat: CapabilityCaveat;
+  depth: number;
 }
 
 export interface RecoveryBundleResult {
@@ -41,6 +71,42 @@ export interface RecoveryBundleResult {
     issuer_pk: number[];
     issuer_signature: number[];
   }>;
+}
+
+export interface SignedEvent {
+  id: number[];
+  author: number[];
+  parents: number[][];
+  lamport: number;
+  payload: unknown;
+  signature: number[];
+}
+
+export interface AppendReceiptResult {
+  event: SignedEvent;
+  event_id_hex: string;
+  author_hex: string;
+}
+
+export interface VerifyReceiptLogResult {
+  valid: boolean;
+  count: number;
+  head_ids_hex: string[];
+}
+
+export interface PqHybridKeypair {
+  x25519_public_hex: string;
+  x25519_secret_hex: string;
+  mlkem768_ek_hex: string;
+  mlkem768_dk_hex: string;
+}
+
+export interface PqHybridEnvelope {
+  version: number;
+  x25519_ephemeral_pk: number[];
+  mlkem768_ct: number[];
+  nonce: number[];
+  ciphertext: number[];
 }
 
 interface RpcEnvelope<T> {
@@ -168,6 +234,7 @@ export const coreIssueLease = (params: {
   scope: string;
   ttl_secs: number;
   force_command?: string;
+  plan_hash_hex?: string;
   now_unix: number;
   memory_kib?: number;
   iterations?: number;
@@ -178,6 +245,28 @@ export const coreVerifyLease = (params: {
   current_epoch: number;
   now_unix: number;
 }) => callCoreRpc<{ valid: boolean }>({ op: 'verify_lease', ...params });
+
+export const coreComputePlanHash = (params: {
+  target: string;
+  principal: string;
+  command: string;
+  args_canonical: string;
+}) => callCoreRpc<{ plan_hash_hex: string }>({ op: 'compute_plan_hash', ...params });
+
+export const coreAttenuateLease = (params: {
+  chain: AttenuatedLease;
+  delegator_signing_key_hex: string;
+  delegate_public_key_hex: string;
+  caveat: CapabilityCaveat;
+  now_unix: number;
+}) => callCoreRpc<AttenuatedLease>({ op: 'attenuate_lease', ...params });
+
+export const coreVerifyAttenuatedLease = (params: {
+  chain: AttenuatedLease;
+  current_epoch: number;
+  now_unix: number;
+  expected_plan_hash?: string;
+}) => callCoreRpc<VerifyAttenuatedLeaseResult>({ op: 'verify_attenuated_lease', ...params });
 
 export const coreCreateRecoveryBundle = (params: {
   relying_party_id: string;
@@ -196,3 +285,35 @@ export const coreRecoverFromShares = (params: {
     op: 'recover_from_shares',
     ...params,
   });
+
+export const coreAppendReceiptEvent = (params: {
+  master_secret: string;
+  device_label: string;
+  parents_hex: string[];
+  lamport: number;
+  payload: unknown;
+  memory_kib?: number;
+  iterations?: number;
+}) => callCoreRpc<AppendReceiptResult>({ op: 'append_receipt_event', ...params });
+
+export const coreVerifyReceiptLog = (params: {
+  events: SignedEvent[];
+}) => callCoreRpc<VerifyReceiptLogResult>({ op: 'verify_receipt_log', ...params });
+
+export const coreGeneratePqKeypair = () =>
+  callCoreRpc<PqHybridKeypair>({ op: 'generate_pq_keypair' });
+
+export const coreHybridSealPq = (params: {
+  x25519_public_hex: string;
+  mlkem768_ek_hex: string;
+  plaintext: string;
+}) => callCoreRpc<PqHybridEnvelope>({ op: 'seal_pq_archive', ...params });
+
+export const coreHybridOpenPq = (params: {
+  x25519_secret_hex: string;
+  mlkem768_dk_hex: string;
+  envelope: PqHybridEnvelope;
+}) => callCoreRpc<{ plaintext: string }>({ op: 'open_pq_archive', ...params });
+
+export const coreLockSession = () =>
+  callCoreRpc<{ locked: boolean }>({ op: 'lock_session' });

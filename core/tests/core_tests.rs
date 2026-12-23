@@ -7,12 +7,18 @@ use zenv_core::error::ZenvError;
 use zenv_core::kdf::{derive_child_key, derive_root, DerivationPath, KdfParams};
 use zenv_core::keys::{compute_totp, derive_age_x25519, derive_ssh_ed25519, derive_totp_secret};
 use zenv_core::lease::{
-    derive_authority_ca_public_key, issue_capability_lease, verify_lease, LeaseCredentialType,
-    LeaseRequest,
+    attenuate_lease, compute_plan_hash, derive_authority_ca_public_key, issue_capability_lease,
+    verify_attenuated_lease, verify_lease, AttenuatedLease, CapabilityCaveat, LeaseCredentialType,
+    LeaseRequest, MAX_DELEGATION_DEPTH, MAX_LEASE_TTL_SECS,
 };
-use zenv_core::log::{BranchAction, EntryResolution, EventLog, EventPayload, SignedEvent};
+use zenv_core::log::{
+    verify_receipt_bundle, BranchAction, EntryResolution, EventLog, EventPayload, SignedEvent,
+};
 use zenv_core::password::{project_password, PasswordPolicy};
-use zenv_core::recovery::{create_recovery_bundle, recover_capsule_from_shares};
+use zenv_core::recovery::{
+    create_recovery_bundle, generate_pq_hybrid_keypair, hybrid_open_pq, hybrid_seal_pq,
+    recover_capsule_from_shares,
+};
 
 fn fast_kdf() -> KdfParams {
     // Low memory/iterations keeps unit tests fast while still exercising real Argon2id.
@@ -381,6 +387,7 @@ fn capability_lease_issues_openssh_cert_and_enforces_expiry_and_epoch() {
         scope: "deploy".into(),
         requested_ttl_secs: 600,
         force_command: Some("git-receive-pack /srv/repo".into()),
+        plan_hash_hex: None,
     };
 
     let now = 1_700_000_000;
@@ -485,4 +492,821 @@ fn threshold_recovery_reconstructs_wrapping_key_and_rejects_tampering() {
         ),
         Err(ZenvError::InvalidSignature)
     ));
+}
+
+#[test]
+fn plan_hash_is_deterministic_injective_and_sensitive_to_every_field() {
+    let h1 = compute_plan_hash("bastion.internal", "deploy", "git", "status --short");
+    let h2 = compute_plan_hash("bastion.internal", "deploy", "git", "status --short");
+    assert_eq!(h1, h2);
+    assert_eq!(h1.len(), 64);
+    assert!(h1.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
+
+    // Length-prefixed domain separation prevents boundary collisions.
+    let h_split_a = compute_plan_hash("ab", "c", "cmd", "args");
+    let h_split_b = compute_plan_hash("a", "bc", "cmd", "args");
+    assert_ne!(h_split_a, h_split_b);
+
+    assert_ne!(h1, compute_plan_hash("other.internal", "deploy", "git", "status --short"));
+    assert_ne!(h1, compute_plan_hash("bastion.internal", "root", "git", "status --short"));
+    assert_ne!(h1, compute_plan_hash("bastion.internal", "deploy", "rm", "status --short"));
+    assert_ne!(h1, compute_plan_hash("bastion.internal", "deploy", "git", "status --long"));
+}
+
+#[test]
+fn attenuated_lease_supports_multihop_narrowing_and_rejects_widening_or_tampering() {
+    let root_secret = derive_root(b"correct horse battery staple", None, fast_kdf()).unwrap();
+    let root_agent = test_key(10);
+    let sub_agent_1 = test_key(11);
+    let sub_agent_2 = test_key(12);
+    let rogue_agent = test_key(99);
+
+    let now = 1_700_000_000u64;
+    let plan_hash = compute_plan_hash("bastion.internal", "deploy", "git", "status");
+
+    let req = LeaseRequest {
+        lease_id: [21u8; 16],
+        requester_device_id: test_key(1).verifying_key().to_bytes(),
+        subject_public_key: root_agent.verifying_key().to_bytes(),
+        credential_type: LeaseCredentialType::AgentCapabilityToken,
+        audience: "bastion.internal".into(),
+        scope: "deploy".into(),
+        requested_ttl_secs: 600,
+        force_command: None,
+        plan_hash_hex: Some(plan_hash.clone()),
+    };
+    let root_lease = issue_capability_lease(&root_secret, "prod-ssh", 1, &req, now).unwrap();
+
+    // Tampering with root plan_hash_hex invalidates root signature.
+    let mut tampered_root = root_lease.clone();
+    tampered_root.plan_hash_hex = None;
+    assert!(matches!(
+        verify_lease(&tampered_root, 1, now + 10),
+        Err(ZenvError::InvalidSignature)
+    ));
+
+    let root_chain = AttenuatedLease {
+        root: root_lease,
+        links: vec![],
+    };
+
+    // Hop 1: narrow expiry, command prefix, read_only, and depth=2.
+    let hop1 = attenuate_lease(
+        &root_chain,
+        &root_agent.to_bytes(),
+        sub_agent_1.verifying_key().to_bytes(),
+        CapabilityCaveat {
+            allowed_audience: Some("bastion.internal".into()),
+            allowed_command_prefix: Some("git ".into()),
+            plan_hash_hex: Some(plan_hash.clone()),
+            read_only: true,
+            max_expires_at: now + 300,
+            max_delegation_depth: 2,
+        },
+        now + 10,
+    )
+    .unwrap();
+
+    // Hop 2: narrow command prefix further and tighten expiry.
+    let hop2 = attenuate_lease(
+        &hop1,
+        &sub_agent_1.to_bytes(),
+        sub_agent_2.verifying_key().to_bytes(),
+        CapabilityCaveat {
+            allowed_audience: None,
+            allowed_command_prefix: Some("git status".into()),
+            plan_hash_hex: None,
+            read_only: true,
+            max_expires_at: now + 120,
+            max_delegation_depth: 2,
+        },
+        now + 20,
+    )
+    .unwrap();
+
+    let effective = verify_attenuated_lease(&hop2, 1, now + 30, Some(&plan_hash)).unwrap();
+    assert_eq!(effective.allowed_audience.as_deref(), Some("bastion.internal"));
+    assert_eq!(effective.allowed_command_prefix.as_deref(), Some("git status"));
+    assert_eq!(effective.plan_hash_hex.as_deref(), Some(plan_hash.as_str()));
+    assert!(effective.read_only);
+    assert_eq!(effective.max_expires_at, now + 120);
+
+    // Mismatched expected_plan_hash is rejected.
+    let wrong_hash = compute_plan_hash("bastion.internal", "deploy", "git", "push");
+    assert!(matches!(
+        verify_attenuated_lease(&hop2, 1, now + 30, Some(&wrong_hash)),
+        Err(ZenvError::HashMismatch)
+    ));
+
+    // Narrowed expiry is enforced even while root lease is still valid.
+    assert!(matches!(
+        verify_attenuated_lease(&hop2, 1, now + 120, None),
+        Err(ZenvError::LeaseExpired)
+    ));
+
+    // Depth overflow (hop2 has max_delegation_depth = 2, so hop3 at depth 3 must fail).
+    let depth_err = attenuate_lease(
+        &hop2,
+        &sub_agent_2.to_bytes(),
+        rogue_agent.verifying_key().to_bytes(),
+        CapabilityCaveat {
+            allowed_audience: None,
+            allowed_command_prefix: Some("git status".into()),
+            plan_hash_hex: None,
+            read_only: true,
+            max_expires_at: now + 100,
+            max_delegation_depth: 2,
+        },
+        now + 25,
+    )
+    .unwrap_err();
+    assert!(matches!(depth_err, ZenvError::InvalidPolicy(_)));
+
+    // Wrong delegator key is rejected.
+    let wrong_key_err = attenuate_lease(
+        &hop1,
+        &rogue_agent.to_bytes(),
+        sub_agent_2.verifying_key().to_bytes(),
+        CapabilityCaveat {
+            allowed_audience: None,
+            allowed_command_prefix: Some("git status".into()),
+            plan_hash_hex: None,
+            read_only: true,
+            max_expires_at: now + 120,
+            max_delegation_depth: 2,
+        },
+        now + 20,
+    )
+    .unwrap_err();
+    assert!(matches!(wrong_key_err, ZenvError::UnauthorizedDevice));
+
+    // Privilege widening checks on hop1:
+    // 1. Clearing read_only
+    assert!(matches!(
+        attenuate_lease(
+            &hop1,
+            &sub_agent_1.to_bytes(),
+            sub_agent_2.verifying_key().to_bytes(),
+            CapabilityCaveat {
+                allowed_audience: None,
+                allowed_command_prefix: Some("git status".into()),
+                plan_hash_hex: None,
+                read_only: false,
+                max_expires_at: now + 120,
+                max_delegation_depth: 2,
+            },
+            now + 20,
+        ),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+
+    // 2. Extending max_expires_at
+    assert!(matches!(
+        attenuate_lease(
+            &hop1,
+            &sub_agent_1.to_bytes(),
+            sub_agent_2.verifying_key().to_bytes(),
+            CapabilityCaveat {
+                allowed_audience: None,
+                allowed_command_prefix: Some("git status".into()),
+                plan_hash_hex: None,
+                read_only: true,
+                max_expires_at: now + 400,
+                max_delegation_depth: 2,
+            },
+            now + 20,
+        ),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+
+    // 3. Switching allowed_audience
+    assert!(matches!(
+        attenuate_lease(
+            &hop1,
+            &sub_agent_1.to_bytes(),
+            sub_agent_2.verifying_key().to_bytes(),
+            CapabilityCaveat {
+                allowed_audience: Some("evil.internal".into()),
+                allowed_command_prefix: Some("git status".into()),
+                plan_hash_hex: None,
+                read_only: true,
+                max_expires_at: now + 120,
+                max_delegation_depth: 2,
+            },
+            now + 20,
+        ),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+
+    // 4. Widening allowed_command_prefix
+    assert!(matches!(
+        attenuate_lease(
+            &hop1,
+            &sub_agent_1.to_bytes(),
+            sub_agent_2.verifying_key().to_bytes(),
+            CapabilityCaveat {
+                allowed_audience: None,
+                allowed_command_prefix: Some("rm -rf".into()),
+                plan_hash_hex: None,
+                read_only: true,
+                max_expires_at: now + 120,
+                max_delegation_depth: 2,
+            },
+            now + 20,
+        ),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+
+    // 5. Changing plan_hash_hex
+    assert!(matches!(
+        attenuate_lease(
+            &hop1,
+            &sub_agent_1.to_bytes(),
+            sub_agent_2.verifying_key().to_bytes(),
+            CapabilityCaveat {
+                allowed_audience: None,
+                allowed_command_prefix: Some("git status".into()),
+                plan_hash_hex: Some(wrong_hash),
+                read_only: true,
+                max_expires_at: now + 120,
+                max_delegation_depth: 2,
+            },
+            now + 20,
+        ),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+
+    // Tampered delegation link signature is rejected.
+    let mut tampered_hop2 = hop2.clone();
+    tampered_hop2.links[1].signature[0] ^= 0xFF;
+    assert!(matches!(
+        verify_attenuated_lease(&tampered_hop2, 1, now + 30, None),
+        Err(ZenvError::InvalidSignature)
+    ));
+}
+
+#[test]
+fn verify_attenuated_lease_rejects_unpinned_lease_when_plan_hash_expected() {
+    let root_secret = derive_root(b"correct horse battery staple", None, fast_kdf()).unwrap();
+    let root_agent = test_key(15);
+    let now = 1_700_000_000u64;
+
+    let req = LeaseRequest {
+        lease_id: [22u8; 16],
+        requester_device_id: test_key(1).verifying_key().to_bytes(),
+        subject_public_key: root_agent.verifying_key().to_bytes(),
+        credential_type: LeaseCredentialType::AgentCapabilityToken,
+        audience: "bastion.internal".into(),
+        scope: "deploy".into(),
+        requested_ttl_secs: 600,
+        force_command: None,
+        plan_hash_hex: None,
+    };
+    let root_lease = issue_capability_lease(&root_secret, "prod-ssh", 1, &req, now).unwrap();
+    let chain = AttenuatedLease {
+        root: root_lease,
+        links: vec![],
+    };
+
+    assert!(matches!(
+        verify_attenuated_lease(
+            &chain,
+            1,
+            now + 10,
+            Some("deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
+        ),
+        Err(ZenvError::HashMismatch)
+    ));
+}
+
+#[test]
+fn rpc_roundtrip_for_plan_hash_and_attenuated_lease() {
+    let hash_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "compute_plan_hash",
+            "target": "bastion.internal",
+            "principal": "deploy",
+            "command": "git",
+            "args_canonical": "status"
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(hash_resp["ok"], true);
+    let plan_hash_hex = hash_resp["data"]["plan_hash_hex"].as_str().unwrap().to_string();
+
+    let now = 1_700_000_000u64;
+    let issue_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "issue_lease",
+            "master_secret": "correct horse battery staple",
+            "authority_scope": "prod-ssh",
+            "authority_epoch": 1,
+            "audience": "bastion.internal",
+            "scope": "deploy",
+            "ttl_secs": 600,
+            "plan_hash_hex": plan_hash_hex,
+            "now_unix": now,
+            "memory_kib": 64,
+            "iterations": 1
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(issue_resp["ok"], true);
+    let subject_signing_key_hex = issue_resp["data"]["subject_signing_key_hex"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let root_lease = issue_resp["data"]["lease"].clone();
+
+    let delegate_pk_hex = hex::encode(test_key(33).verifying_key().to_bytes());
+    let atten_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "attenuate_lease",
+            "chain": { "root": root_lease, "links": [] },
+            "delegator_signing_key_hex": subject_signing_key_hex,
+            "delegate_public_key_hex": delegate_pk_hex,
+            "caveat": {
+                "allowed_audience": "bastion.internal",
+                "allowed_command_prefix": "git status",
+                "plan_hash_hex": null,
+                "read_only": true,
+                "max_expires_at": now + 300,
+                "max_delegation_depth": 4
+            },
+            "now_unix": now + 10
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(atten_resp["ok"], true);
+
+    let verify_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "verify_attenuated_lease",
+            "chain": atten_resp["data"],
+            "current_epoch": 1,
+            "now_unix": now + 20,
+            "expected_plan_hash": plan_hash_hex
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(verify_resp["ok"], true);
+    assert_eq!(verify_resp["data"]["valid"], true);
+    assert_eq!(verify_resp["data"]["depth"], 1);
+    assert_eq!(verify_resp["data"]["effective_caveat"]["read_only"], true);
+    assert_eq!(
+        verify_resp["data"]["effective_caveat"]["plan_hash_hex"],
+        plan_hash_hex
+    );
+
+    let mismatch_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "verify_attenuated_lease",
+            "chain": atten_resp["data"],
+            "current_epoch": 1,
+            "now_unix": now + 20,
+            "expected_plan_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(mismatch_resp["ok"], false);
+}
+
+#[test]
+fn pq_hybrid_seal_and_open_roundtrip_and_rejects_tampering_or_wrong_keys() {
+    let kp = generate_pq_hybrid_keypair().unwrap();
+    let other_kp = generate_pq_hybrid_keypair().unwrap();
+
+    let x25519_pk: [u8; 32] = hex::decode(&kp.x25519_public_hex).unwrap().try_into().unwrap();
+    let x25519_sk: [u8; 32] = hex::decode(&kp.x25519_secret_hex).unwrap().try_into().unwrap();
+    let ek_bytes = hex::decode(&kp.mlkem768_ek_hex).unwrap();
+    let dk_bytes = hex::decode(&kp.mlkem768_dk_hex).unwrap();
+
+    let plaintext = b"zenv post-quantum archive payload v2";
+    let env = hybrid_seal_pq(&x25519_pk, &ek_bytes, plaintext).unwrap();
+    let opened = hybrid_open_pq(&x25519_sk, &dk_bytes, &env).unwrap();
+    assert_eq!(opened, plaintext);
+
+    // Tampered ciphertext is rejected.
+    let mut bad_ct = env.clone();
+    bad_ct.ciphertext[0] ^= 0xFF;
+    assert!(matches!(
+        hybrid_open_pq(&x25519_sk, &dk_bytes, &bad_ct),
+        Err(ZenvError::CryptoFailure(_))
+    ));
+
+    // Tampered ephemeral X25519 key (bound in AAD and ECDH) is rejected.
+    let mut bad_eph = env.clone();
+    bad_eph.x25519_ephemeral_pk[0] ^= 0x01;
+    assert!(matches!(
+        hybrid_open_pq(&x25519_sk, &dk_bytes, &bad_eph),
+        Err(ZenvError::CryptoFailure(_))
+    ));
+
+    // Wrong X25519 secret key is rejected even with matching ML-KEM dk.
+    let other_x25519_sk: [u8; 32] = hex::decode(&other_kp.x25519_secret_hex)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    assert!(matches!(
+        hybrid_open_pq(&other_x25519_sk, &dk_bytes, &env),
+        Err(ZenvError::CryptoFailure(_))
+    ));
+
+    // Wrong ML-KEM decapsulation key is rejected even with matching X25519 sk.
+    let other_dk_bytes = hex::decode(&other_kp.mlkem768_dk_hex).unwrap();
+    assert!(matches!(
+        hybrid_open_pq(&x25519_sk, &other_dk_bytes, &env),
+        Err(ZenvError::CryptoFailure(_))
+    ));
+}
+
+#[test]
+fn verify_receipt_bundle_validates_dag_chain_and_rejects_tampered_event() {
+    let authority_key = test_key(51);
+    let delegate_pk = test_key(52).verifying_key().to_bytes();
+    let lease_id = [77u8; 16];
+
+    let ev1 = SignedEvent::create(
+        &authority_key,
+        vec![],
+        1,
+        EventPayload::AuthorizeDevice {
+            device: authority_key.verifying_key().to_bytes(),
+            label: "receipt-authority".into(),
+        },
+    )
+    .unwrap();
+
+    let ev2 = SignedEvent::create(
+        &authority_key,
+        vec![ev1.id],
+        2,
+        EventPayload::LeaseAttenuated {
+            lease_id,
+            depth: 1,
+            delegate_pk,
+            read_only: true,
+        },
+    )
+    .unwrap();
+
+    let ev3 = SignedEvent::create(
+        &authority_key,
+        vec![ev2.id],
+        3,
+        EventPayload::LeaseVerified {
+            lease_id,
+            depth: 1,
+            valid: true,
+        },
+    )
+    .unwrap();
+
+    let ids = verify_receipt_bundle(&[ev1.clone(), ev2.clone(), ev3.clone()]).unwrap();
+    assert_eq!(ids, vec![ev1.id, ev2.id, ev3.id]);
+
+    // Tampered signature is rejected.
+    let mut tampered = ev2.clone();
+    tampered.signature[0] ^= 0xFF;
+    assert!(matches!(
+        verify_receipt_bundle(&[ev1.clone(), tampered, ev3.clone()]),
+        Err(ZenvError::InvalidSignature)
+    ));
+
+    // Tampered payload breaks content hash.
+    let mut tampered_payload = ev3;
+    tampered_payload.lamport = 99;
+    assert!(matches!(
+        verify_receipt_bundle(&[ev1, ev2, tampered_payload]),
+        Err(ZenvError::HashMismatch)
+    ));
+}
+
+#[test]
+fn rpc_roundtrip_for_receipt_log_and_pq_archive() {
+    let master_secret = "correct horse battery staple";
+    let device_label = "receipt-node-1";
+
+    // 1. Append genesis AuthorizeDevice receipt event.
+    let ev1_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "append_receipt_event",
+            "master_secret": master_secret,
+            "device_label": device_label,
+            "parents_hex": [],
+            "lamport": 1,
+            "payload": {
+                "AuthorizeDevice": {
+                    "device": vec![0u8; 32],
+                    "label": device_label
+                }
+            },
+            "memory_kib": 64,
+            "iterations": 1
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(ev1_resp["ok"], true);
+    let author_hex = ev1_resp["data"]["author_hex"].as_str().unwrap().to_string();
+    let author_bytes: Vec<u8> = hex::decode(&author_hex).unwrap();
+
+    // Re-issue genesis with the actual derived author key so EventLog accepts it as self-authorized.
+    let genesis_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "append_receipt_event",
+            "master_secret": master_secret,
+            "device_label": device_label,
+            "parents_hex": [],
+            "lamport": 1,
+            "payload": {
+                "AuthorizeDevice": {
+                    "device": author_bytes,
+                    "label": device_label
+                }
+            },
+            "memory_kib": 64,
+            "iterations": 1
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(genesis_resp["ok"], true);
+    let genesis_id_hex = genesis_resp["data"]["event_id_hex"].as_str().unwrap().to_string();
+
+    let ev2_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "append_receipt_event",
+            "master_secret": master_secret,
+            "device_label": device_label,
+            "parents_hex": [genesis_id_hex],
+            "lamport": 2,
+            "payload": {
+                "LeaseVerified": {
+                    "lease_id": vec![9u8; 16],
+                    "depth": 1,
+                    "valid": true
+                }
+            },
+            "memory_kib": 64,
+            "iterations": 1
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(ev2_resp["ok"], true);
+    let ev2_id_hex = ev2_resp["data"]["event_id_hex"].as_str().unwrap().to_string();
+
+    let verify_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "verify_receipt_log",
+            "events": [
+                genesis_resp["data"]["event"],
+                ev2_resp["data"]["event"]
+            ]
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(verify_resp["ok"], true);
+    assert_eq!(verify_resp["data"]["valid"], true);
+    assert_eq!(verify_resp["data"]["count"], 2);
+    assert_eq!(verify_resp["data"]["head_ids_hex"], serde_json::json!([ev2_id_hex]));
+
+    // 2. PQ hybrid keygen -> seal -> open roundtrip.
+    let kp_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({ "op": "generate_pq_keypair" }).to_string(),
+    ))
+    .unwrap();
+    assert_eq!(kp_resp["ok"], true);
+
+    let seal_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "seal_pq_archive",
+            "x25519_public_hex": kp_resp["data"]["x25519_public_hex"],
+            "mlkem768_ek_hex": kp_resp["data"]["mlkem768_ek_hex"],
+            "plaintext": "sealed-pq-vault-backup"
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(seal_resp["ok"], true);
+
+    let open_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({
+            "op": "open_pq_archive",
+            "x25519_secret_hex": kp_resp["data"]["x25519_secret_hex"],
+            "mlkem768_dk_hex": kp_resp["data"]["mlkem768_dk_hex"],
+            "envelope": seal_resp["data"]
+        })
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(open_resp["ok"], true);
+    assert_eq!(open_resp["data"]["plaintext"], "sealed-pq-vault-backup");
+}
+
+#[test]
+fn attenuated_lease_enforces_16_hop_max_delegation_depth() {
+    let root = derive_root(b"correct horse battery staple", None, fast_kdf()).unwrap();
+    let now = 1_750_000_000u64;
+    let initial_key = test_key(10);
+    let req = LeaseRequest {
+        lease_id: [11u8; 16],
+        requester_device_id: [1u8; 32],
+        subject_public_key: initial_key.verifying_key().to_bytes(),
+        credential_type: LeaseCredentialType::AgentCapabilityToken,
+        audience: "prod-api".into(),
+        scope: "deploy:read".into(),
+        requested_ttl_secs: 600,
+        force_command: None,
+        plan_hash_hex: None,
+    };
+    let issued = issue_capability_lease(&root, "ssh-ca", 1, &req, now).unwrap();
+    let mut chain = AttenuatedLease {
+        root: issued,
+        links: vec![],
+    };
+
+    let mut current_key = initial_key;
+    for hop in 1..=MAX_DELEGATION_DEPTH {
+        let next_key = test_key(20 + hop);
+        let caveat = CapabilityCaveat {
+            allowed_audience: Some("prod-api".into()),
+            allowed_command_prefix: Some("git status".into()),
+            plan_hash_hex: None,
+            read_only: true,
+            max_expires_at: now + 600,
+            max_delegation_depth: MAX_DELEGATION_DEPTH,
+        };
+        chain = attenuate_lease(
+            &chain,
+            &current_key.to_bytes(),
+            next_key.verifying_key().to_bytes(),
+            caveat,
+            now + u64::from(hop),
+        )
+        .unwrap();
+        current_key = next_key;
+    }
+
+    assert_eq!(chain.links.len(), usize::from(MAX_DELEGATION_DEPTH));
+    let verified = verify_attenuated_lease(&chain, 1, now + 30, None).unwrap();
+    assert_eq!(verified.max_delegation_depth, MAX_DELEGATION_DEPTH);
+
+    let extra_key = test_key(99);
+    let overflow_caveat = CapabilityCaveat {
+        allowed_audience: Some("prod-api".into()),
+        allowed_command_prefix: Some("git status".into()),
+        plan_hash_hex: None,
+        read_only: true,
+        max_expires_at: now + 600,
+        max_delegation_depth: MAX_DELEGATION_DEPTH,
+    };
+    let overflow = attenuate_lease(
+        &chain,
+        &current_key.to_bytes(),
+        extra_key.verifying_key().to_bytes(),
+        overflow_caveat,
+        now + 31,
+    );
+    assert!(matches!(overflow, Err(ZenvError::InvalidPolicy(_))));
+}
+
+#[test]
+fn issue_lease_rejects_invalid_ttl_and_expiry_overflow() {
+    let root = derive_root(b"correct horse battery staple", None, fast_kdf()).unwrap();
+    let subject_pk = test_key(42).verifying_key().to_bytes();
+
+    let base_req = |ttl: u64| LeaseRequest {
+        lease_id: [12u8; 16],
+        requester_device_id: [2u8; 32],
+        subject_public_key: subject_pk,
+        credential_type: LeaseCredentialType::AgentCapabilityToken,
+        audience: "prod-api".into(),
+        scope: "deploy:read".into(),
+        requested_ttl_secs: ttl,
+        force_command: None,
+        plan_hash_hex: None,
+    };
+
+    assert!(matches!(
+        issue_capability_lease(&root, "ssh-ca", 1, &base_req(0), 1_750_000_000),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+    assert!(matches!(
+        issue_capability_lease(
+            &root,
+            "ssh-ca",
+            1,
+            &base_req(MAX_LEASE_TTL_SECS + 1),
+            1_750_000_000
+        ),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+    assert!(matches!(
+        issue_capability_lease(&root, "ssh-ca", 1, &base_req(60), u64::MAX),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+}
+
+#[test]
+fn verify_receipt_bundle_rejects_empty_slice() {
+    assert!(matches!(
+        verify_receipt_bundle(&[]),
+        Err(ZenvError::InvalidPolicy(_))
+    ));
+}
+
+#[test]
+fn pq_hybrid_handles_empty_and_64kib_plaintexts_and_rejects_bad_version_or_truncated_ct() {
+    let kp = generate_pq_hybrid_keypair().unwrap();
+    let x25519_pk: [u8; 32] = hex::decode(&kp.x25519_public_hex).unwrap().try_into().unwrap();
+    let x25519_sk: [u8; 32] = hex::decode(&kp.x25519_secret_hex).unwrap().try_into().unwrap();
+    let ek_bytes = hex::decode(&kp.mlkem768_ek_hex).unwrap();
+    let dk_bytes = hex::decode(&kp.mlkem768_dk_hex).unwrap();
+
+    let empty_env = hybrid_seal_pq(&x25519_pk, &ek_bytes, b"").unwrap();
+    let empty_pt = hybrid_open_pq(&x25519_sk, &dk_bytes, &empty_env).unwrap();
+    assert!(empty_pt.is_empty());
+
+    let large_pt = vec![0x5Au8; 64 * 1024];
+    let large_env = hybrid_seal_pq(&x25519_pk, &ek_bytes, &large_pt).unwrap();
+    let opened_large = hybrid_open_pq(&x25519_sk, &dk_bytes, &large_env).unwrap();
+    assert_eq!(opened_large, large_pt);
+
+    let mut bad_version = empty_env.clone();
+    bad_version.version = 1;
+    assert!(matches!(
+        hybrid_open_pq(&x25519_sk, &dk_bytes, &bad_version),
+        Err(ZenvError::Encoding(_))
+    ));
+
+    let mut truncated_ct = empty_env;
+    truncated_ct.mlkem768_ct.truncate(16);
+    assert!(matches!(
+        hybrid_open_pq(&x25519_sk, &dk_bytes, &truncated_ct),
+        Err(ZenvError::Encoding(_))
+    ));
+}
+
+#[test]
+fn rpc_session_cache_reuses_root_and_lock_session_clears_it() {
+    let req = serde_json::json!({
+        "op": "derive_ssh",
+        "master_secret": "correct horse battery staple",
+        "label": "laptop-main",
+        "epoch": 1,
+        "memory_kib": 64,
+        "iterations": 1
+    })
+    .to_string();
+
+    let first: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(&req)).unwrap();
+    assert_eq!(first["ok"], true);
+
+    let second: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(&req)).unwrap();
+    assert_eq!(second["ok"], true);
+    assert_eq!(first["data"]["public_openssh"], second["data"]["public_openssh"]);
+    assert_eq!(
+        first["data"]["fingerprint_sha256"],
+        second["data"]["fingerprint_sha256"]
+    );
+
+    let other_secret_req = serde_json::json!({
+        "op": "derive_ssh",
+        "master_secret": "different horse battery staple",
+        "label": "laptop-main",
+        "epoch": 1,
+        "memory_kib": 64,
+        "iterations": 1
+    })
+    .to_string();
+    let other: serde_json::Value =
+        serde_json::from_str(&zenv_core::rpc::dispatch(&other_secret_req)).unwrap();
+    assert_eq!(other["ok"], true);
+    assert_ne!(
+        first["data"]["public_openssh"],
+        other["data"]["public_openssh"]
+    );
+
+    let lock_resp: serde_json::Value = serde_json::from_str(&zenv_core::rpc::dispatch(
+        &serde_json::json!({ "op": "lock_session" }).to_string(),
+    ))
+    .unwrap();
+    assert_eq!(lock_resp["ok"], true);
+    assert_eq!(lock_resp["data"]["locked"], true);
+
+    let after_lock: serde_json::Value =
+        serde_json::from_str(&zenv_core::rpc::dispatch(&req)).unwrap();
+    assert_eq!(after_lock["ok"], true);
+    assert_eq!(
+        first["data"]["public_openssh"],
+        after_lock["data"]["public_openssh"]
+    );
 }

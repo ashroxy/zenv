@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 ashroxy
 
+use std::cell::RefCell;
+use std::collections::HashSet;
+
 use ed25519_dalek::SigningKey;
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -11,12 +14,15 @@ use crate::error::ZenvError;
 use crate::kdf::{derive_child_key, derive_root, DerivationPath, KdfParams, SecretKey};
 use crate::keys::{compute_totp, derive_age_x25519, derive_ssh_ed25519, derive_totp_secret};
 use crate::lease::{
-    derive_authority_ca_public_key, issue_capability_lease, verify_lease, IssuedLease,
+    attenuate_lease, compute_plan_hash, derive_authority_ca_public_key, issue_capability_lease,
+    verify_attenuated_lease, verify_lease, AttenuatedLease, CapabilityCaveat, IssuedLease,
     LeaseCredentialType, LeaseRequest,
 };
+use crate::log::{verify_receipt_bundle, EventId, EventPayload, SignedEvent};
 use crate::password::{project_password, PasswordPolicy};
 use crate::recovery::{
-    create_recovery_bundle, recover_capsule_from_shares, RecoveryBundle, RecoveryShare,
+    create_recovery_bundle, generate_pq_hybrid_keypair, hybrid_open_pq, hybrid_seal_pq,
+    recover_capsule_from_shares, PqHybridEnvelope, RecoveryBundle, RecoveryShare,
 };
 
 #[derive(Debug, Deserialize)]
@@ -69,6 +75,8 @@ pub enum RpcRequest {
         scope: String,
         ttl_secs: u64,
         force_command: Option<String>,
+        #[serde(default)]
+        plan_hash_hex: Option<String>,
         now_unix: u64,
         memory_kib: Option<u32>,
         iterations: Option<u32>,
@@ -77,6 +85,26 @@ pub enum RpcRequest {
         lease: IssuedLease,
         current_epoch: u32,
         now_unix: u64,
+    },
+    ComputePlanHash {
+        target: String,
+        principal: String,
+        command: String,
+        args_canonical: String,
+    },
+    AttenuateLease {
+        chain: AttenuatedLease,
+        delegator_signing_key_hex: String,
+        delegate_public_key_hex: String,
+        caveat: CapabilityCaveat,
+        now_unix: u64,
+    },
+    VerifyAttenuatedLease {
+        chain: AttenuatedLease,
+        current_epoch: u32,
+        now_unix: u64,
+        #[serde(default)]
+        expected_plan_hash: Option<String>,
     },
     CreateRecoveryBundle {
         relying_party_id: String,
@@ -90,6 +118,42 @@ pub enum RpcRequest {
         sealed_capsule: SealedCapsule,
         shares: Vec<RecoveryShare>,
     },
+    AppendReceiptEvent {
+        master_secret: String,
+        device_prf_hex: Option<String>,
+        device_label: String,
+        parents_hex: Vec<String>,
+        lamport: u64,
+        payload: EventPayload,
+        memory_kib: Option<u32>,
+        iterations: Option<u32>,
+    },
+    VerifyReceiptLog {
+        events: Vec<SignedEvent>,
+    },
+    GeneratePqKeypair,
+    SealPqArchive {
+        x25519_public_hex: String,
+        mlkem768_ek_hex: String,
+        plaintext: String,
+    },
+    OpenPqArchive {
+        x25519_secret_hex: String,
+        mlkem768_dk_hex: String,
+        envelope: PqHybridEnvelope,
+    },
+    LockSession,
+}
+
+const SESSION_CACHE_DOMAIN: &[u8] = b"zenv/v2/rpc-session-root:";
+
+struct CachedRoot {
+    digest: [u8; 32],
+    root: SecretKey,
+}
+
+thread_local! {
+    static SESSION_ROOT: RefCell<Option<CachedRoot>> = const { RefCell::new(None) };
 }
 
 #[derive(Debug, Serialize)]
@@ -200,6 +264,7 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
             scope,
             ttl_secs,
             force_command,
+            plan_hash_hex,
             now_unix,
             memory_kib,
             iterations,
@@ -210,7 +275,10 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
             let mut eph_seed = [0u8; 32];
             OsRng.fill_bytes(&mut eph_seed);
             let eph_signing = SigningKey::from_bytes(&eph_seed);
+            let mut eph_bytes = eph_seed;
             eph_seed.zeroize();
+            let subject_signing_key_hex = hex::encode(eph_bytes);
+            eph_bytes.zeroize();
 
             let mut lease_id = [0u8; 16];
             OsRng.fill_bytes(&mut lease_id);
@@ -224,6 +292,7 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
                 scope,
                 requested_ttl_secs: ttl_secs,
                 force_command,
+                plan_hash_hex,
             };
 
             let lease = issue_capability_lease(
@@ -239,6 +308,7 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
                 "certificate_openssh": lease.certificate_openssh,
                 "expires_at": lease.expires_at,
                 "revocation_epoch": lease.revocation_epoch,
+                "subject_signing_key_hex": subject_signing_key_hex,
                 "lease": lease,
             }))
         }
@@ -249,6 +319,46 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
         } => {
             verify_lease(&lease, current_epoch, now_unix)?;
             ok_json(serde_json::json!({ "valid": true }))
+        }
+        RpcRequest::ComputePlanHash {
+            target,
+            principal,
+            command,
+            args_canonical,
+        } => {
+            let plan_hash_hex = compute_plan_hash(&target, &principal, &command, &args_canonical);
+            ok_json(serde_json::json!({ "plan_hash_hex": plan_hash_hex }))
+        }
+        RpcRequest::AttenuateLease {
+            chain,
+            delegator_signing_key_hex,
+            delegate_public_key_hex,
+            caveat,
+            now_unix,
+        } => {
+            let mut delegator_key = decode_hex_32(&delegator_signing_key_hex)?;
+            let delegate_pk = decode_hex_32(&delegate_public_key_hex)?;
+            let res = attenuate_lease(&chain, &delegator_key, delegate_pk, caveat, now_unix);
+            delegator_key.zeroize();
+            ok_json(res?)
+        }
+        RpcRequest::VerifyAttenuatedLease {
+            chain,
+            current_epoch,
+            now_unix,
+            expected_plan_hash,
+        } => {
+            let effective_caveat = verify_attenuated_lease(
+                &chain,
+                current_epoch,
+                now_unix,
+                expected_plan_hash.as_deref(),
+            )?;
+            ok_json(serde_json::json!({
+                "valid": true,
+                "effective_caveat": effective_caveat,
+                "depth": chain.links.len(),
+            }))
         }
         RpcRequest::CreateRecoveryBundle {
             relying_party_id,
@@ -288,7 +398,121 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
             let capsule = recover_capsule_from_shares(&sealed_capsule, &shares, None)?;
             ok_json(capsule)
         }
+        RpcRequest::AppendReceiptEvent {
+            master_secret,
+            device_prf_hex,
+            device_label,
+            parents_hex,
+            lamport,
+            payload,
+            memory_kib,
+            iterations,
+        } => {
+            let root = open_root(&master_secret, device_prf_hex.as_deref(), memory_kib, iterations)?;
+            let device_seed = derive_child_key(
+                &root,
+                DerivationPath::SshAuthorityCa {
+                    scope: &device_label,
+                    epoch: 1,
+                },
+            )?;
+            let signing_key = SigningKey::from_bytes(device_seed.as_bytes());
+            let parents: Vec<EventId> = parents_hex
+                .iter()
+                .map(|h| decode_hex_32(h))
+                .collect::<Result<Vec<_>, _>>()?;
+            let event = SignedEvent::create(&signing_key, parents, lamport, payload)?;
+            let event_id_hex = hex::encode(event.id);
+            let author_hex = hex::encode(event.author);
+            ok_json(serde_json::json!({
+                "event": event,
+                "event_id_hex": event_id_hex,
+                "author_hex": author_hex,
+            }))
+        }
+        RpcRequest::VerifyReceiptLog { events } => {
+            let verified_ids = verify_receipt_bundle(&events)?;
+            let parent_set: HashSet<EventId> = events
+                .iter()
+                .flat_map(|e| e.parents.iter().copied())
+                .collect();
+            let mut heads: Vec<EventId> = verified_ids
+                .into_iter()
+                .filter(|id| !parent_set.contains(id))
+                .collect();
+            heads.sort_unstable();
+            heads.dedup();
+            let head_ids_hex: Vec<String> = heads.into_iter().map(hex::encode).collect();
+            ok_json(serde_json::json!({
+                "valid": true,
+                "count": events.len(),
+                "head_ids_hex": head_ids_hex,
+            }))
+        }
+        RpcRequest::GeneratePqKeypair => {
+            let kp = generate_pq_hybrid_keypair()?;
+            ok_json(kp)
+        }
+        RpcRequest::SealPqArchive {
+            x25519_public_hex,
+            mlkem768_ek_hex,
+            plaintext,
+        } => {
+            let x25519_pk = decode_hex_32(&x25519_public_hex)?;
+            let ek_bytes = hex::decode(mlkem768_ek_hex.trim())
+                .map_err(|_| ZenvError::Encoding("invalid mlkem768 ek hex"))?;
+            let env = hybrid_seal_pq(&x25519_pk, &ek_bytes, plaintext.as_bytes())?;
+            ok_json(env)
+        }
+        RpcRequest::OpenPqArchive {
+            x25519_secret_hex,
+            mlkem768_dk_hex,
+            envelope,
+        } => {
+            let mut x25519_sk = decode_hex_32(&x25519_secret_hex)?;
+            let mut dk_bytes = hex::decode(mlkem768_dk_hex.trim())
+                .map_err(|_| ZenvError::Encoding("invalid mlkem768 dk hex"))?;
+            let pt_res = hybrid_open_pq(&x25519_sk, &dk_bytes, &envelope);
+            x25519_sk.zeroize();
+            dk_bytes.zeroize();
+            let pt_bytes = pt_res?;
+            let plaintext = String::from_utf8(pt_bytes)
+                .map_err(|_| ZenvError::Encoding("plaintext is not valid utf-8"))?;
+            ok_json(serde_json::json!({ "plaintext": plaintext }))
+        }
+        RpcRequest::LockSession => {
+            SESSION_ROOT.with(|slot| {
+                *slot.borrow_mut() = None;
+            });
+            ok_json(serde_json::json!({ "locked": true }))
+        }
     }
+}
+
+fn session_root_digest(
+    master_secret: &str,
+    device_prf_hex: Option<&str>,
+    memory_kib: u32,
+    iterations: u32,
+) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(SESSION_CACHE_DOMAIN);
+    hasher.update(&(master_secret.len() as u64).to_le_bytes());
+    hasher.update(master_secret.as_bytes());
+    match device_prf_hex {
+        Some(h) if !h.trim().is_empty() => {
+            let trimmed = h.trim();
+            hasher.update(&[1u8]);
+            hasher.update(&(trimmed.len() as u64).to_le_bytes());
+            hasher.update(trimmed.as_bytes());
+        }
+        _ => {
+            hasher.update(&[0u8]);
+        }
+    }
+    hasher.update(&memory_kib.to_le_bytes());
+    hasher.update(&iterations.to_le_bytes());
+    *hasher.finalize().as_bytes()
 }
 
 fn open_root(
@@ -311,7 +535,42 @@ fn open_root(
         parallelism: defaults.parallelism,
     };
 
-    derive_root(master_secret.as_bytes(), prf_bytes.as_deref(), params)
+    let digest = session_root_digest(
+        master_secret,
+        device_prf_hex,
+        params.memory_kib,
+        params.iterations,
+    );
+
+    if let Some(cached) = SESSION_ROOT.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .filter(|entry| entry.digest == digest)
+            .map(|entry| entry.root.clone())
+    }) {
+        return Ok(cached);
+    }
+
+    let root = derive_root(master_secret.as_bytes(), prf_bytes.as_deref(), params)?;
+    SESSION_ROOT.with(|slot| {
+        *slot.borrow_mut() = Some(CachedRoot {
+            digest,
+            root: root.clone(),
+        });
+    });
+    Ok(root)
+}
+
+fn decode_hex_32(hex_str: &str) -> Result<[u8; 32], ZenvError> {
+    let mut bytes = hex::decode(hex_str.trim()).map_err(|_| ZenvError::Encoding("invalid key hex"))?;
+    if bytes.len() != 32 {
+        bytes.zeroize();
+        return Err(ZenvError::Encoding("expected 32-byte hex key"));
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&bytes);
+    bytes.zeroize();
+    Ok(out)
 }
 
 fn ok_json<T: Serialize>(data: T) -> Result<String, ZenvError> {
