@@ -44,11 +44,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run verification test suite
+      - name: Run verification test suite (includes build)
         run: npm run verify
-
-      - name: Build web application
-        run: npm run build
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
