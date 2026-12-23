@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'android/**', 'ios/**', 'coverage/**', 'demo-video/**', '.claude/**', '.agents/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'android/**', 'ios/**', 'coverage/**', 'demo-video/**', '.claude/**', '.agents/**', 'src/ratchet/**', 'public/ratchet/**'] },
 
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,

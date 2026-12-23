@@ -1,0 +1,356 @@
+<div class="boot" id="boot">
+  <div class="boot-in">
+    <div class="boot-mark"><span class="mk"></span><span>ZENV</span></div>
+    <div class="boot-num"><span id="bootPct">00</span><small>%</small></div>
+    <div class="boot-bar"><i id="bootBar"></i></div>
+    <div class="boot-meta"><span id="bootTxt">Initialising seal engine</span><span>Ed25519</span></div>
+  </div>
+</div>
+
+<div class="grain" aria-hidden="true"></div>
+<div class="vig" aria-hidden="true"></div>
+<div class="iris" id="iris" aria-hidden="true"></div>
+
+<div class="cur" id="cur" aria-hidden="true"><i class="ring"><span class="lbl" id="curLbl">OPEN</span></i><i class="dot"></i></div>
+
+<header class="bar" id="bar">
+  <a class="brand" href="#top" data-go="top" data-cur="link">
+    <span class="glyph"></span><b>ZenV.</b><em id="prodLabel">access broker</em>
+  </a>
+  <div class="bar-mid">
+    <span class="bar-ch"><i></i><span id="chName"><b>01</b> · Threshold</span></span>
+  </div>
+  <div class="bar-right">
+    <span class="clock" id="clock">--:--:--</span>
+    <button class="btn sm" id="topCta" data-go="console" data-cur="link"><span id="topCtaT">Open console</span><i>↗</i></button>
+  </div>
+</header>
+
+<div class="spine" id="spine" aria-hidden="true">
+  <div class="sp-track"><i id="spBar"></i><span class="sp-dot" id="spDot"></span></div>
+  <button data-to="#top" data-cur="link"><span>Threshold</span></button>
+  <button data-to="#premise" data-cur="link"><span>Premise</span></button>
+  <button data-to="#mode" data-cur="link"><span>Mode</span></button>
+  <button data-to="#anatomy" data-cur="link"><span>Anatomy</span></button>
+  <button data-to="#surfaces" data-cur="link"><span>Surfaces</span></button>
+  <button data-to="#proto" data-cur="link"><span>Protocol</span></button>
+  <button data-to="#guard" data-cur="link"><span>Guardrails</span></button>
+  <button data-to="#proof" data-cur="link"><span>Proof</span></button>
+  <button data-to="#enter" data-cur="link"><span>Enter</span></button>
+</div>
+
+<main id="page-landing">
+
+  <!-- 01 THRESHOLD ------------------------------------------------ -->
+  <section class="ch hero" id="top" data-ch="01" data-name="Threshold">
+    <canvas id="sealCv" aria-hidden="true"></canvas>
+    <div class="hero-grid">
+      <h1 class="kin">
+        <span class="ln"><span style="--i:0">Short-lived passes</span></span>
+        <span class="ln"><span style="--i:1">for local AI agents.</span></span>
+      </h1>
+      <p class="dek" data-fx style="--d:3">ZenV replaces standing credentials with signed, time-boxed passes.
+        <b>Look &amp; Prepare</b> lets an agent inspect and stage work locally.
+        <b>One-Time Action</b> authorizes one specific operation and expires on use.</p>
+      <div class="hero-cta" data-fx style="--d:4">
+        <button class="btn" data-go="console" data-cur="link">Open the console<i>↗</i></button>
+        <button class="btn ghost" data-to="#anatomy" data-cur="link">See a pass form<i>↓</i></button>
+      </div>
+    </div>
+    <div class="hud">
+      <div class="hud-meta">
+        <div class="m" data-fx style="--d:5"><div class="v">45:00</div><div class="k">Prepare TTL</div></div>
+        <div class="m" data-fx style="--d:6"><div class="v">15:00</div><div class="k">One-time TTL</div></div>
+        <div class="m" data-fx style="--d:7"><div class="v">Ed25519</div><div class="k">Pass seal</div></div>
+        <div class="m" data-fx style="--d:8"><div class="v">0</div><div class="k">Standing access</div></div>
+      </div>
+      <div class="cue">Scroll<i></i></div>
+    </div>
+  </section>
+
+  <!-- 02 PREMISE -------------------------------------------------- -->
+  <section class="premise" id="premise" data-ch="02" data-name="Premise">
+    <div class="pm-pin">
+      <div class="pm-head">
+        <span class="mono" style="color:var(--dim)">keys &nbsp;→&nbsp; scoped passes</span>
+      </div>
+      <p class="statement" id="stmt">
+        <w>Standing</w> <w>keys</w> <w>stay</w> <w>valid</w> <w>long</w> <w>after</w> <w>a</w> <w>task</w> <w>ends.</w>
+        <w>ZenV</w> <w>replaces</w> <w>them</w> <w>with</w> <w>Ed25519-signed</w> <w>passes</w> <w>bound</w> <w>to</w> <w>one</w> <w>target,</w> <w>one</w> <w>hash,</w> <w>and</w> <w>a</w> <w>hard</w> <w>expiry.</w>
+      </p>
+      <div class="pm-side">
+        <div data-fx><div class="t">Look &amp; Prepare</div><p>Read, diff, dry-run. The helper can look and it can stage — the commit stays yours.</p></div>
+        <div data-fx style="--d:1"><div class="t">One-Time</div><p>One action, one destination, one fingerprint. Approved once, burnt on use.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 MODE ----------------------------------------------------- -->
+  <section class="mode" id="mode" data-ch="03" data-name="Mode">
+    <div class="md-pin">
+      <div class="md-head">
+        <h2 data-fx>Choose a pass mode.</h2>
+        <div class="md-switch" id="mdSwitch" data-m="prepare">
+          <span class="pill" id="mdPill"></span>
+          <button class="on" data-m="prepare" data-cur="link">Look &amp; Prepare</button>
+          <button data-m="oneshot" data-cur="link">One-Time Action</button>
+        </div>
+      </div>
+
+      <div class="md-stage">
+        <div class="md-wrap" id="mdWrap">
+          <article class="md-card" data-m="prepare">
+            <div class="md-top">
+              <span class="md-badge"><i>◉</i>Prepare · Reusable</span>
+              <div class="md-ring"><svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="28" fill="none" stroke="rgba(244,243,236,.12)" stroke-width="1.5"/><circle id="mdRingA" cx="33" cy="33" r="28" fill="none" stroke="#ccff4d" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="175.9" stroke-dashoffset="0"/></svg><span class="t">45:00</span></div>
+            </div>
+            <p class="md-who">api-service <span>→</span> office-server</p>
+            <div class="md-rows">
+              <div class="md-row on"><span class="k">Mode</span><span class="v">prepare · reusable</span><span class="s">ready</span></div>
+              <div class="md-row on"><span class="k">Target</span><span class="v">git push HEAD:release</span><span class="s">office-server</span></div>
+              <div class="md-row on"><span class="k">Caps</span><span class="v">read · diff · dry-run · stage</span><span class="s">4 of 7</span></div>
+              <div class="md-row on"><span class="k">Commit</span><span class="v">never — approval only</span><span class="s">locked</span></div>
+            </div>
+            <p class="md-note">Reusable for its whole clock. Nothing it does here is <b>permanent</b> — it can stage a change, never land one.</p>
+          </article>
+
+          <article class="md-card" data-m="oneshot">
+            <div class="md-top">
+              <span class="md-badge"><i>⚡</i>One-Time · Single use</span>
+              <div class="md-ring"><svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="28" fill="none" stroke="rgba(244,243,236,.12)" stroke-width="1.5"/><circle id="mdRingB" cx="33" cy="33" r="28" fill="none" stroke="#ff5c2e" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="175.9" stroke-dashoffset="0"/></svg><span class="t">15:00</span></div>
+            </div>
+            <p class="md-who">api-service <span>→</span> office-server</p>
+            <div class="md-rows">
+              <div class="md-row on"><span class="k">Mode</span><span class="v">one-time · final approval</span><span class="s">armed</span></div>
+              <div class="md-row on"><span class="k">Target</span><span class="v">git push HEAD:release</span><span class="s">office-server</span></div>
+              <div class="md-row on"><span class="k">Caps</span><span class="v">push · write — nothing else</span><span class="s">2 of 7</span></div>
+              <div class="md-row on"><span class="k">Uses</span><span class="v">1 · burns on first success</span><span class="s">sealed</span></div>
+            </div>
+            <p class="md-note">Exactly one irreversible act. The instant it lands, the pass is <b>spent</b> — there is no second attempt, no replay, no grace.</p>
+          </article>
+        </div>
+        <div class="md-side">
+          <div class="b" data-fx><div class="t">Clock</div><p>45 minutes of looking, or 15 minutes to act once. The window closes whether or not anyone remembers it exists.</p></div>
+          <div class="b" data-fx style="--d:1"><div class="t">Blast radius</div><p>A prepare pass can never be upgraded. A one-time pass can be narrowed into a shorter, read-only helper pass.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 ANATOMY -------------------------------------------------- -->
+  <section class="anatomy" id="anatomy" data-ch="04" data-name="Anatomy">
+    <div class="an-pin">
+      <div class="an-left">
+        <h2>What a signed pass binds.</h2>
+        <ol class="steps" id="anSteps">
+          <li><span class="n">01</span><div><p class="t">Mode</p><p>Reusable inspection, or a single irreversible act. This decides everything downstream.</p></div></li>
+          <li><span class="n">02</span><div><p class="t">Target</p><p>One action against one destination. Not a folder, not a host — one thing.</p></div></li>
+          <li><span class="n">03</span><div><p class="t">Fingerprint</p><p>The exact hash of the change being approved. One byte of drift and the pass refuses.</p></div></li>
+          <li><span class="n">04</span><div><p class="t">Clock</p><p>A countdown that starts at issue. It expires whether or not anyone is watching.</p></div></li>
+          <li><span class="n">05</span><div><p class="t">Seal</p><p>Every field folded into one short code you can compare out loud.</p></div></li>
+        </ol>
+      </div>
+
+      <div class="an-right">
+        <div class="passcard" id="anCard">
+          <div class="pc-top">
+            <span class="pc-badge"><i></i>Prepare · Reusable</span>
+            <div class="pc-ring">
+              <svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="26" fill="none" stroke="rgba(244,243,236,.12)" stroke-width="1.5"/><circle id="anRing" cx="31" cy="31" r="26" fill="none" stroke="#ccff4d" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="163.4" stroke-dashoffset="0"/></svg>
+              <span class="t" id="anClock">45:00</span>
+            </div>
+          </div>
+          <p class="pc-who">api-service <span>→ office-server</span></p>
+          <div class="pc-rows" id="anRows">
+            <div class="pc-row on"><span class="k">Mode</span><span class="v">prepare · reusable</span><span class="st">ready</span></div>
+            <div class="pc-row"><span class="k">Target</span><span class="v">git push HEAD:release</span><span class="st">office-server</span></div>
+            <div class="pc-row"><span class="k">Fingerprint</span><span class="v">a91f4c7b…e20d</span><span class="st">sealed</span></div>
+            <div class="pc-row"><span class="k">Clock</span><span class="v">issued 06:12 · 45 min</span><span class="st">running</span></div>
+            <div class="pc-row"><span class="k">Tool</span><span class="v">git 2.44.1 · 9f2c…a41b</span><span class="st">✓ verified</span></div>
+          </div>
+          <div class="pc-emc" id="anEmc">
+            <div><div class="k">Exact match code</div><div class="c" id="anCode">7F3A·92CD·4B1E</div></div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 118 0v3"/></svg>
+          </div>
+          <div class="pc-seal">
+            <div class="bar"><i id="anBar"></i></div>
+            <div class="pc-foot"><span id="anState">Issued by you</span><span id="anPct">0 / 5 sealed</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 SURFACES ------------------------------------------------- -->
+  <section class="surfaces" id="surfaces" data-ch="05" data-name="Surfaces">
+    <div class="sf-pin">
+      <div class="sf-head">
+        <h2 data-fx>Five console views sharing one pass format.</h2>
+        <span class="sf-count"><b id="sfNow">01</b> / 05</span>
+      </div>
+      <div class="sf-track" id="sfTrack">
+        <article class="hcard">
+          <span class="num">01</span>
+          <h3>Approve Access</h3>
+          <p class="sub">Choose the shape of trust before a single field is filled.</p>
+          <div class="body">
+            <div class="tabs"><span class="on">Look &amp; Prepare</span><span>One-Time</span></div>
+            <div class="hrow"><span class="k">Window</span><span class="v lime">45:00 · reusable</span></div>
+            <div class="hrow"><span class="k">Standing access</span><span class="v">none</span></div>
+          </div>
+        </article>
+
+        <article class="hcard">
+          <span class="num">02</span>
+          <h3>Action Card</h3>
+          <p class="sub">What exactly is being approved — one tab at a time.</p>
+          <div class="body">
+            <div class="tabs"><span class="on">Push code</span><span>Edit file</span><span>Run tool</span></div>
+            <div class="hrow"><span class="k">Repository</span><span class="v">api-service</span></div>
+            <div class="hrow"><span class="k">Branch</span><span class="v">release</span></div>
+            <div class="hrow"><span class="k">Fingerprint</span><span class="v lime">a91f4c7b</span></div>
+          </div>
+        </article>
+
+        <article class="hcard">
+          <span class="num">03</span>
+          <h3>Live Passes</h3>
+          <p class="sub">Who holds what, where, and how long is left on the clock.</p>
+          <div class="body">
+            <div class="hrow"><span class="k">api-service</span><span class="v lime">44:59</span></div>
+            <div class="hrow"><span class="k">deploy · staging</span><span class="v ember">11:40</span></div>
+            <div class="hrow"><span class="k">Status</span><span class="badge-state">Active</span></div>
+          </div>
+        </article>
+
+        <article class="hcard">
+          <span class="num">04</span>
+          <h3>Sub-Tool Limits</h3>
+          <p class="sub">A helper pass can only ever hold less than its parent.</p>
+          <div class="body">
+            <div class="hrow"><span class="k">Read-only</span><span class="v lime">on</span></div>
+            <div class="hrow"><span class="k">Timer</span><span class="v">5:00</span></div>
+            <div class="hrow"><span class="k">Scope</span><span class="v">repo:api-service/read</span></div>
+          </div>
+        </article>
+
+        <article class="hcard">
+          <span class="num">05</span>
+          <h3>Activity Log</h3>
+          <p class="sub">Every use writes a line. Exit status is the receipt.</p>
+          <div class="body">
+            <div class="hrow"><span class="k">push · release</span><span class="v lime">exit 0</span></div>
+            <div class="hrow"><span class="k">run · tampered</span><span class="v ember">mismatch</span></div>
+            <div class="hrow"><span class="k">verify log</span><span class="badge-state">sealed</span></div>
+          </div>
+        </article>
+      </div>
+      <div class="sf-rail"><i id="sfRail"></i></div>
+    </div>
+  </section>
+
+  <!-- 06 PROTOCOL ------------------------------------------------- -->
+  <section class="proto" id="proto" data-ch="06" data-name="Protocol">
+    <div class="pt-pin">
+      <div class="pt-head">
+        <h2 style="margin-top:14px">Request, sign, and verify locally.</h2>
+        <p>Every action follows three steps: define scope, seal its BLAKE3 plan hash with Ed25519, and verify the resulting Merkle-DAG receipt offline.</p>
+      </div>
+      <div class="deck" id="deck">
+        <article class="pt-card">
+          <div class="top"><span class="no">i</span><span class="cat">Shape</span></div>
+          <div>
+            <h3>Say what kind of trust this is.</h3>
+            <p>Choose the mode before the target. A reusable pass gets a clock measured in looking; a one-time pass gets a clock measured in acting.</p>
+            <div class="meta"><span>45:00 prepare</span><span>15:00 one-time</span><span class="d">no standing access</span></div>
+          </div>
+        </article>
+        <article class="pt-card">
+          <div class="top"><span class="no">ii</span><span class="cat">Seal</span></div>
+          <div>
+            <h3>One fingerprint, one destination.</h3>
+            <p>The exact hash of the change is the whole argument. If the thing on the other side differs by a byte, the pass refuses instead of negotiating.</p>
+            <div class="meta"><span>Ed25519</span><span>7F3A·92CD·4B1E</span><span class="d">exact match code</span></div>
+          </div>
+        </article>
+        <article class="pt-card">
+          <div class="top"><span class="no">iii</span><span class="cat">Prove</span></div>
+          <div>
+            <h3>Every use writes a line.</h3>
+            <p>Outcome, exit status, tool integrity. A tampered tool is a mismatch — and a mismatch is a refusal, not a warning you can dismiss.</p>
+            <div class="meta"><span>exit 0 · success</span><span style="color:var(--ember-2)">exit 78 · mismatch</span></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 07 GUARDRAILS ----------------------------------------------- -->
+  <section class="ch guard" id="guard" data-ch="07" data-name="Guardrails">
+    <div class="guard-head">
+      <h2 data-fx>Delegation only narrows permissions.</h2>
+      <p data-fx style="--d:1">Downstream sub-tools can reduce TTL, switch to read-only, or restrict a command prefix. Widening any field fails Ed25519 chain verification.</p>
+    </div>
+    <div class="glist">
+      <div class="gitem no" data-fx><span class="ic">✕</span><div><h4>No upgrades</h4><p>A Prepare pass can never be promoted into a One-Time pass. The one-time path has to be approved on its own terms.</p></div></div>
+      <div class="gitem no" data-fx style="--d:1"><span class="ic">✕</span><div><h4>No scope creep</h4><p>A sub-tool gets a subset of the parent scope. Widening it is not a setting — it is a new request.</p></div></div>
+      <div class="gitem yes" data-fx style="--d:2"><span class="ic">✓</span><div><h4>Shorter clocks only</h4><p>A helper pass can shorten its timer. It can never extend past the pass it inherited from.</p></div></div>
+      <div class="gitem yes" data-fx style="--d:3"><span class="ic">✓</span><div><h4>Instant revocation</h4><p>Revoke is a state, not a request. The pass is dead the moment you say so, everywhere it was shown.</p></div></div>
+    </div>
+  </section>
+
+  <!-- 08 PROOF ---------------------------------------------------- -->
+  <section class="ch proof" id="proof" data-ch="08" data-name="Proof">
+    <div class="pr-grid">
+      <div class="pr-left">
+        <h2 style="margin-top:16px" data-fx>Every execution writes a signed receipt.</h2>
+        <p data-fx style="--d:1">Approved actions, attenuations, revocations, and refusals append to a hash-chained Merkle-DAG log you can verify offline with <code>zenv-agentd verify-receipt</code>.</p>
+        <div class="acts" data-fx style="--d:2">
+          <button class="btn sm" data-go="console" data-cur="link">Verify log<i>✓</i></button>
+          <button class="btn sm ghost" data-go="console" data-cur="link">Download receipt<i>↓</i></button>
+        </div>
+      </div>
+      <div class="logdemo" data-fx style="--d:1">
+        <div class="ld-head"><span class="t">Activity · 8f2a-c19</span><span class="d"><i></i><i></i><i></i></span></div>
+        <div class="ldrow"><span class="ico">↑</span><span class="a">git push HEAD:release<s>api-service · pass 7F3A</s></span><span class="x">exit 0</span><span class="x ok">✓</span></div>
+        <div class="ldrow bad"><span class="ico">⚡</span><span class="a">run tool · jq 1.7<s>hash mismatch · refused</s></span><span class="x">exit 78</span><span class="x no">✕</span></div>
+        <div class="ldrow"><span class="ico">↑</span><span class="a">git push HEAD:hotfix<s>api-service · pass 0EAB</s></span><span class="x">exit 0</span><span class="x ok">✓</span></div>
+        <div class="ld-foot">
+          <span class="h">chain</span>
+          <span class="chainrow"><i class="b on"></i><i class="b on"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i></span>
+          <span class="h">sealed · 8f2a</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 09 ENTER ---------------------------------------------------- -->
+  <section class="ch enter" id="enter" data-ch="09" data-name="Enter">
+    <div class="en-ring" aria-hidden="true"></div>
+    <div class="en-in">
+      <h2 class="kin">
+        <span class="ln"><span style="--i:0">Issue a scoped pass</span></span>
+        <span class="ln"><span style="--i:1">in the local console.</span></span>
+      </h2>
+      <p data-fx style="--d:2">Unlock with your master key, sign an Ed25519 pass via Rust/WASM, export <code>chain.json</code> or QR, and verify the signed receipt log.</p>
+      <div class="hero-cta" data-fx style="--d:3">
+        <button class="btn" data-go="console" data-cur="link">Open the console<i>↗</i></button>
+        <button class="btn ghost" data-to="#top" data-cur="link">Back to the top<i>↑</i></button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="fgrid">
+      <div class="fbrand">
+        <a class="brand" href="#top" data-to="#top" data-cur="link"><span class="glyph"></span><b>ZenV.</b></a>
+        <p>An access broker for AI helpers. Shape trust, seal it to one action, prove what happened.</p>
+      </div>
+      <div><h5>Product</h5><a data-go="console">Approve access</a><a data-go="console">Live passes</a><a data-go="console">Activity log</a></div>
+      <div><h5>Read</h5><a data-to="#anatomy">Pass anatomy</a><a data-to="#proto">Protocol</a><a data-to="#guard">Guardrails</a></div>
+      <div><h5>Elsewhere</h5><a>Docs</a><a>Security</a><a>Changelog</a></div>
+    </div>
+    <div class="fbase"><span>© 2026 ZenV</span><span>AGPL-3.0-or-later · Offline-first</span></div>
+  </footer>
+
+</main>

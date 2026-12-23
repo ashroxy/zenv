@@ -15,9 +15,9 @@ import tailwindcss from '@tailwindcss/vite';
  * dev server would break while the production policy stayed untested by anyone
  * actually running the app.
  *
- * The app is offline-only: it makes no network requests, so `connect-src` is
- * `'none'` rather than `'self'`. A `fetch` to anywhere is a bug, and this makes
- * that bug fail loudly instead of silently exfiltrating a vault.
+ * The app is offline-only: it makes no external network requests.
+ * `connect-src` is `'self'` so the browser can fetch the local `zenv_wasm.wasm`
+ * binary while still blocking all third-party origins.
  *
  * `style-src` allows `'unsafe-inline'` because React components set style
  * attributes and the shell ships a small inline stylesheet; inline CSS cannot
@@ -27,11 +27,11 @@ import tailwindcss from '@tailwindcss/vite';
  */
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self' data:",
-  "connect-src 'none'",
+  "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

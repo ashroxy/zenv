@@ -1,98 +1,16 @@
-<!DOCTYPE html>
-<html lang="en" class="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <!--
-      Zoom is deliberately NOT disabled. `maximum-scale=1, user-scalable=no`
-      (removed here) blocks pinch-zoom, which fails WCAG 2.1 SC 1.4.4; the
-      layout is fluid rem-based, so it stays usable when zoomed.
-    -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="ZenV - an offline, on-device password manager with deterministic, zero-knowledge password derivation." />
-    <meta property="og:title" content="ZenV - Airgapped Deterministic Password Manager" />
-    <meta property="og:description" content="Zero-storage, airgapped password manager for Android and Web that calculates credentials on the fly instead of saving them." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://github.com/ashroxy/zenv" />
-    <meta property="og:image" content="https://raw.githubusercontent.com/ashroxy/zenv/main/assets/social-preview.svg" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="ZenV - Airgapped Deterministic Password Manager" />
-    <meta name="twitter:description" content="Zero-storage, airgapped password manager for Android and Web that calculates credentials on the fly instead of saving them." />
-    <meta name="twitter:image" content="https://raw.githubusercontent.com/ashroxy/zenv/main/assets/social-preview.svg" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#000000" />
-    <title>ZenV - Airgapped Deterministic Password Manager</title>
-    <!--
-      No <meta http-equiv="Content-Security-Policy"> here on purpose: it would
-      apply in development too, where `script-src 'self'` blocks Vite's inline
-      HMR preamble. The policy is injected into the built HTML by the
-      `zenv-csp` plugin in vite.config.ts, so it ships without breaking dev.
-    -->
-    <style>
-      html, body, #root {
-        height: 100%;
-        height: 100dvh; /* Dynamic viewport height for mobile browsers */
-        width: 100%;
-        margin: 0;
-        padding: 0;
-        overflow: hidden; /* Prevent body scroll, handle scroll in containers */
-        background-color: #000000;
-        color: #ffffff;
-        -webkit-tap-highlight-color: transparent;
-      }
-      
-      /* Safe Area Padding Utility */
-      .pt-safe {
-        padding-top: env(safe-area-inset-top);
-      }
-      .pb-safe {
-        padding-bottom: env(safe-area-inset-bottom);
-      }
-      
-      /* Smooth scrolling */
-      .scroll-smooth {
-        -webkit-overflow-scrolling: touch;
-      }
-
-      /* Custom Scrollbar for hidden but functional scrolling */
-      ::-webkit-scrollbar {
-        width: 0px;
-        background: transparent;
-      }
-
-      /* Input Range Reset */
-      input[type=range] {
-        -webkit-appearance: none;
-        background: transparent;
-      }
-      input[type=range]::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        height: 20px;
-        width: 20px;
-        border-radius: 50%;
-        background: #ffffff;
-        box-shadow: 0 0 10px rgba(255,255,255,0.5);
-        cursor: pointer;
-        margin-top: -8px;
-      }
-      input[type=range]::-webkit-slider-runnable-track {
-        width: 100%;
-        height: 4px;
-        cursor: pointer;
-        background: rgba(255, 255, 255, 0.2);
-        border-radius: 999px;
-      }
-    </style>
-  
-<link rel="stylesheet" href="/index.css">
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>ZenV — hand over a pass, not a key</title>
+  <meta name="description" content="ZenV brokers short-lived, cryptographically scoped passes for AI helpers. Powered by an offline Rust/WASM Argon2id + Ed25519 + BLAKE3 + Merkle-DAG core." />
+  <meta name="theme-color" content="#07080a" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23c6f94e'/%3E%3Cpath d='M12 4.6 18 7v4.6c0 3.4-2.4 6-6 7-3.6-1-6-3.6-6-7V7l6-2.4Z' fill='none' stroke='%230d1204' stroke-width='1.8'/%3E%3C/svg%3E" />
 </head>
-  <body>
-    <div id="root"></div>
-    <noscript>
-      <p style="padding: 2rem; font-family: system-ui, sans-serif; color: #fff;">
-        Zenv is a client-side password manager and requires JavaScript. Nothing
-        is stored on a server, so there is no fallback page to render.
-      </p>
-    </noscript>
+<body data-page="landing">
+  <div id="root"></div>
   <script type="module" src="/index.tsx"></script>
 </body>
 </html>

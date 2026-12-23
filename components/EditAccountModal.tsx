@@ -85,6 +85,15 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
         if (decryptKey) setDecryptedPassword('');
     }, [decryptKey]);
 
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, onClose]);
+
     if (!isOpen) return null;
 
     const handleSave = () => {
@@ -178,17 +187,29 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
     ];
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-            <div className="w-full sm:max-w-lg bg-[#1c1c1e] rounded-t-[2rem] sm:rounded-[2rem] border border-white/10 shadow-2xl overflow-hidden animate-slide-up">
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/75 animate-fade-in">
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="edit-account-modal-title"
+                className="glass-sheet w-full sm:max-w-lg rounded-t-[var(--radius-lg)] sm:rounded-[var(--radius-lg)] overflow-hidden animate-slide-up"
+            >
 
-                <div className="p-6 border-b border-white/5 flex justify-between items-center">
-                    <h3 className="text-xl font-bold text-white">{initialData ? 'Edit Item' : 'New Item'}</h3>
-                    <button onClick={onClose} className="text-zinc-500 hover:text-white text-2xl leading-none" aria-label="Close">&times;</button>
+                <div className="p-5 border-b border-[var(--border-default)] flex justify-between items-center">
+                    <h3 id="edit-account-modal-title" className="text-lg font-bold text-[var(--text-primary)]">{initialData ? 'Edit Item' : 'New Item'}</h3>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="h-9 w-9 inline-flex items-center justify-center rounded-[var(--radius-md)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] text-xl leading-none transition-[background-color,color] duration-150"
+                        aria-label="Close"
+                    >
+                        &times;
+                    </button>
                 </div>
 
-                <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
                     {isLegacy && (
-                        <p className="flex items-start gap-2 text-xs text-amber-400 bg-amber-400/5 border border-amber-400/20 rounded-2xl px-4 py-3">
+                        <p className="flex items-start gap-2 text-xs bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-[var(--status-warning-text)] rounded-[var(--radius-md)] px-3.5 py-2.5">
                             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                             <span>
                                 Created before the salt fix. Its password cannot change without breaking the
@@ -201,7 +222,7 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
                         value={serviceName} onChange={e => setServiceName(e.target.value)}
                         placeholder="Website"
                         aria-label="Website"
-                        className="w-full bg-black/30 border border-white/5 rounded-2xl px-5 py-4 text-white placeholder-zinc-600 focus:outline-none focus:border-white/20"
+                        className="input-field w-full h-9 px-3 text-sm"
                     />
                     <input
                         value={username} onChange={e => setUsername(e.target.value)}
@@ -210,18 +231,18 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
                         autoCapitalize="none"
                         autoCorrect="off"
                         spellCheck={false}
-                        className="w-full bg-black/30 border border-white/5 rounded-2xl px-5 py-4 text-white placeholder-zinc-600 focus:outline-none focus:border-white/20"
+                        className="input-field w-full h-9 px-3 text-sm"
                     />
                     <textarea
                         value={notes} onChange={e => setNotes(e.target.value)}
                         placeholder="Notes (Optional)"
                         aria-label="Notes"
                         maxLength={MAX_NOTES_LENGTH}
-                        className="w-full bg-black/30 border border-white/5 rounded-2xl px-5 py-4 text-white placeholder-zinc-600 focus:outline-none focus:border-white/20 resize-none h-24"
+                        className="input-field w-full px-3 py-2.5 text-sm resize-none h-24"
                     />
 
-                    <div className="bg-black/30 rounded-2xl p-4 space-y-4">
-                        <div className="flex justify-between items-center text-sm text-zinc-400">
+                    <div className="surface-card p-4 space-y-4">
+                        <div className="flex justify-between items-center text-sm text-[var(--text-secondary)] tabular-nums">
                             <span>Length: {length}</span>
                             <div className="flex items-center gap-2">
                                 <span>Version: {counter}</span>
@@ -231,14 +252,14 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
                                         onClick={() => setCounter(Math.max(1, counter - 1))}
                                         disabled={counter <= 1}
                                         aria-label="Decrease version"
-                                        className="w-6 h-6 rounded-full bg-white/10 text-white text-xs flex items-center justify-center disabled:opacity-40 hover:bg-white/20"
+                                        className="btn-secondary w-7 h-7 text-xs flex items-center justify-center"
                                     >-</button>
                                     <button
                                         type="button"
                                         onClick={() => setCounter(Math.min(MAX_COUNTER, counter + 1))}
                                         disabled={counter >= MAX_COUNTER}
                                         aria-label="Increase version"
-                                        className="w-6 h-6 rounded-full bg-white/10 text-white text-xs flex items-center justify-center disabled:opacity-40 hover:bg-white/20"
+                                        className="btn-secondary w-7 h-7 text-xs flex items-center justify-center"
                                     >+</button>
                                 </div>
                             </div>
@@ -248,7 +269,7 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
                             value={length}
                             onChange={e => setLength(parseInt(e.target.value, 10))}
                             aria-label="Password length"
-                            className="w-full"
+                            className="w-full accent-[var(--accent-primary)]"
                         />
                         <div className="flex gap-2">
                              {classes.map((o) => (
@@ -258,13 +279,15 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
                                      onClick={() => toggleClass(o.v, o.s)}
                                      aria-pressed={o.v}
                                      aria-label={`Toggle ${o.name}`}
-                                     className={`flex-1 py-2 rounded-lg text-xs font-bold border ${o.v ? 'bg-white text-black' : 'bg-transparent text-zinc-500 border-white/10'}`}
+                                     className={`flex-1 h-9 text-xs font-bold ${
+                                         o.v ? 'btn-primary' : 'btn-secondary text-[var(--text-secondary)]'
+                                     }`}
                                  >{o.l}</button>
                              ))}
                         </div>
                     </div>
-                    <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3">
-                        <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
+                    <div className="surface-card p-4 space-y-3">
+                        <h4 className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider flex items-center gap-2">
                             <Key size={12} /> Master Reveal
                         </h4>
                         <div className="flex gap-2">
@@ -277,33 +300,40 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
                                     aria-label="Master key to reveal"
                                     autoComplete="off"
                                     spellCheck={false}
-                                    className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-white/30"
+                                    className="input-field w-full h-9 pl-3 pr-9 text-sm font-mono"
                                 />
                                 <button
+                                    type="button"
                                     onClick={() => setShowDecryptKey(!showDecryptKey)}
-                                    className="absolute right-3 top-3 text-zinc-500 hover:text-white"
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors duration-150"
                                     aria-label={showDecryptKey ? 'Hide master key' : 'Show master key'}
                                 >
                                     {showDecryptKey ? <EyeOff size={16} /> : <Eye size={16} />}
                                 </button>
                             </div>
                             <button
+                                type="button"
                                 onClick={() => void handleDecrypt()}
                                 disabled={!decryptKey || isDecrypting}
-                                className="px-4 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
+                                className="btn-secondary h-9 px-4 text-xs font-semibold"
                             >
                                 {isDecrypting ? '...' : 'Reveal'}
                             </button>
                         </div>
                         {revealError && (
-                            <p role="alert" className="text-xs text-red-400">{revealError}</p>
+                            <p role="alert" className="text-xs bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] rounded-[var(--radius-md)] px-3 py-2">{revealError}</p>
                         )}
                         {decryptedPassword && (
-                            <div className="p-3 bg-black/50 border border-white/10 rounded-xl flex items-center justify-between animate-fade-in">
-                                <span className="font-mono text-white text-sm break-all select-all">{decryptedPassword}</span>
+                            <div className="inset-well p-3 flex items-center justify-between animate-fade-in">
+                                <span className="font-mono text-[var(--text-primary)] text-sm break-all select-all">{decryptedPassword}</span>
                                 <button
+                                    type="button"
                                     onClick={copyToClipboard}
-                                    className={`ml-2 p-2 rounded-lg transition-colors ${justCopied ? 'text-green-500 bg-green-500/10' : 'text-zinc-400 hover:text-white'}`}
+                                    className={`ml-2 h-9 w-9 inline-flex items-center justify-center rounded-[var(--radius-md)] transition-[background-color,color] duration-150 shrink-0 ${
+                                        justCopied
+                                          ? 'bg-[var(--status-success-bg)] text-[var(--status-success-text)]'
+                                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                                    }`}
                                     aria-label="Copy password"
                                 >
                                     {justCopied ? <Check size={16} /> : <Copy size={16} />}
@@ -313,14 +343,18 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
                     </div>
                 </div>
 
-                <div className="p-6 pt-2 bg-[#1c1c1e] z-10 relative space-y-3">
+                <div className="p-5 pt-3 border-t border-[var(--border-default)] z-10 relative space-y-3">
                     {formError && (
-                        <p role="alert" className="flex items-start gap-2 text-sm text-red-400">
+                        <p role="alert" className="flex items-start gap-2 text-sm bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] rounded-[var(--radius-md)] px-3.5 py-2.5">
                             <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                             <span>{formError}</span>
                         </p>
                     )}
-                    <button onClick={handleSave} className="w-full bg-white text-black font-bold py-4 rounded-full shadow-glow">
+                    <button
+                        type="button"
+                        onClick={handleSave}
+                        className="btn-primary w-full h-10 font-semibold text-sm"
+                    >
                         Save Item
                     </button>
                 </div>

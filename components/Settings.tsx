@@ -1,7 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2025 ashroxy
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Upload, Trash2, Lock, ArrowRight, Check, AlertTriangle, User, FileText } from './Icons';
+import { Download, Upload, Trash2, Lock, ArrowRight, Check, AlertTriangle, User, FileText, Moon, Sun } from './Icons';
 import type { PasswordRecipe, UserProfile } from '../types';
 import { exportData, buildBackupFileName } from '../services/storageService';
 import { encryptExport, decryptImport } from '../services/cryptoUtils';
@@ -40,15 +40,44 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
     setStatus(msg);
     setStatusIsError(isError);
   };
-  
+
   const [isPreparing, setIsPreparing] = useState(false);
   const [encryptedBackup, setEncryptedBackup] = useState<string | null>(null);
   const [backupFileName, setBackupFileName] = useState<string>('');
-  
+
   const [isImporting, setIsImporting] = useState(false);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
+
+  useEffect(() => {
+    if (!showDeleteConfirm && !showLegalModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowDeleteConfirm(false);
+        setShowLegalModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showDeleteConfirm, showLegalModal]);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('zenv_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  const handleSelectTheme = (next: 'dark' | 'light') => {
+    setTheme(next);
+    document.documentElement.classList.toggle('dark', next === 'dark');
+    try {
+      localStorage.setItem('zenv_theme', next);
+    } catch {
+      report('Theme applied for this session; storage unavailable.', true);
+    }
+  };
 
   const handlePrepareBackup = async () => {
     if (!passphrase) return report('Encryption Password Required', true);
@@ -141,7 +170,7 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
       timers.current.add(id);
   };
 
-const handleImport = () => {
+  const handleImport = () => {
       if (!selectedFile) return report('Please select a .cvx file', true);
       if (!passphrase) return report('Decryption Password Required', true);
 
@@ -203,171 +232,232 @@ const handleImport = () => {
   };
 
   return (
-    <div className="h-full px-6 pt-8 pb-40 font-sans overflow-y-auto">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-3xl font-bold text-white">System</h1>
-        <div className="px-3 py-1 rounded-full bg-white/10 text-xs font-mono text-zinc-400 border border-white/5">
+    <div className="h-full px-6 pt-8 pb-40 font-sans overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">System</h1>
+        <div className="inset-well px-2.5 py-1 text-xs font-mono text-[var(--text-secondary)]">
             {currentUser.name}
         </div>
       </div>
 
       {status && (
-          <div className={`mb-6 p-4 rounded-2xl font-medium text-center animate-fade-in flex items-center justify-between ${statusIsError ? 'bg-red-500/10 text-red-400 border border-red-500/20' : 'bg-white text-black'}`}>
-              <span className="text-sm">{status}</span>
-              <button onClick={() => setStatus(null)} className="ml-4 opacity-50 text-xl leading-none" aria-label="Dismiss">&times;</button>
+          <div
+            role="status"
+            className={`mb-5 px-4 py-3 rounded-[var(--radius-lg)] text-sm font-medium flex items-center justify-between border ${
+              statusIsError
+                ? 'bg-[var(--status-danger-bg)] text-[var(--status-danger-text)] border-[var(--status-danger-border)]'
+                : 'bg-[var(--status-success-bg)] text-[var(--status-success-text)] border-[var(--status-success-border)]'
+            }`}
+          >
+              <span>{status}</span>
+              <button type="button" onClick={() => setStatus(null)} className="ml-4 opacity-75 hover:opacity-100 text-lg leading-none transition-opacity duration-150" aria-label="Dismiss">&times;</button>
           </div>
       )}
 
-      <div className="space-y-4">
-        <div className="bg-surface rounded-[2rem] p-6 border border-white/5 flex items-center justify-between cursor-pointer hover:bg-surfaceHighlight transition-colors" onClick={onSwitchUser}>
-            <div className="flex items-center gap-4">
-                <div className="p-3 bg-white/5 rounded-full text-white"><User size={20} /></div>
-                <div>
-                    <h3 className="font-semibold text-white">Switch Profile</h3>
-                    <p className="text-zinc-500 text-xs">Log out and change user</p>
-                </div>
+      <div className="space-y-3">
+        <div className="surface-card p-4 space-y-3">
+            <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">Appearance</h3>
+                <p className="text-[var(--text-muted)] text-xs">Switch between Obsidian Carbon and Swiss Industrial</p>
             </div>
-            <ArrowRight size={16} className="text-zinc-600" />
+            <div className="inset-well grid grid-cols-2 gap-1.5 p-1">
+                <button
+                    type="button"
+                    onClick={() => handleSelectTheme('dark')}
+                    aria-pressed={theme === 'dark'}
+                    className={`h-9 rounded-[var(--radius-sm)] text-xs font-medium flex items-center justify-center gap-2 transition-[background-color,color] duration-150 ${
+                        theme === 'dark'
+                            ? 'bg-[var(--accent-primary)] text-[var(--accent-foreground)] shadow-[var(--shadow-skeuo-key)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                >
+                    <Moon size={14} />
+                    <span>Obsidian Carbon (Dark)</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleSelectTheme('light')}
+                    aria-pressed={theme === 'light'}
+                    className={`h-9 rounded-[var(--radius-sm)] text-xs font-medium flex items-center justify-center gap-2 transition-[background-color,color] duration-150 ${
+                        theme === 'light'
+                            ? 'bg-[var(--accent-primary)] text-[var(--accent-foreground)] shadow-[var(--shadow-skeuo-key)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                >
+                    <Sun size={14} />
+                    <span>Swiss Industrial (Light)</span>
+                </button>
+            </div>
         </div>
 
-        <div className="bg-surface rounded-[2rem] p-6 border border-white/5 flex items-center justify-between cursor-pointer hover:bg-surfaceHighlight transition-colors" onClick={() => { onLock(); report('Memory Flushed'); }}>
-            <div className="flex items-center gap-4">
-                <div className="p-3 bg-white/5 rounded-full text-white"><Lock size={20} /></div>
+        <button
+            type="button"
+            className="surface-card w-full text-left p-4 flex items-center justify-between hover:border-[var(--border-strong)] transition-[border-color,transform] duration-150 active:translate-y-px"
+            onClick={onSwitchUser}
+        >
+            <div className="flex items-center gap-3.5">
+                <div className="inset-well h-9 w-9 flex items-center justify-center text-[var(--text-primary)]"><User size={16} /></div>
                 <div>
-                    <h3 className="font-semibold text-white">Flush Memory</h3>
-                    <p className="text-zinc-500 text-xs">Lock vault immediately</p>
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">Switch Profile</h3>
+                    <p className="text-[var(--text-muted)] text-xs">Log out and change user</p>
                 </div>
             </div>
-            <ArrowRight size={16} className="text-zinc-600" />
-        </div>
+            <ArrowRight size={16} className="text-[var(--text-muted)]" />
+        </button>
 
-        <div className="bg-surface rounded-[2rem] p-6 border border-white/5 space-y-4">
-            <div className="flex items-center gap-4 mb-2">
-                <div className="p-3 bg-white/5 rounded-full text-white"><Download size={20} /></div>
+        <button
+            type="button"
+            className="surface-card w-full text-left p-4 flex items-center justify-between hover:border-[var(--border-strong)] transition-[border-color,transform] duration-150 active:translate-y-px"
+            onClick={() => { onLock(); report('Memory Flushed'); }}
+        >
+            <div className="flex items-center gap-3.5">
+                <div className="inset-well h-9 w-9 flex items-center justify-center text-[var(--text-primary)]"><Lock size={16} /></div>
                 <div>
-                    <h3 className="font-semibold text-white">Backup Data</h3>
-                    <p className="text-zinc-500 text-xs">Export encrypted .cvx file</p>
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">Flush Memory</h3>
+                    <p className="text-[var(--text-muted)] text-xs">Lock vault immediately</p>
+                </div>
+            </div>
+            <ArrowRight size={16} className="text-[var(--text-muted)]" />
+        </button>
+
+        <div className="surface-card p-4 space-y-3">
+            <div className="flex items-center gap-3.5">
+                <div className="inset-well h-9 w-9 flex items-center justify-center text-[var(--text-primary)]"><Download size={16} /></div>
+                <div>
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">Backup Data</h3>
+                    <p className="text-[var(--text-muted)] text-xs">Export encrypted .cvx file</p>
                 </div>
             </div>
 
             {!encryptedBackup ? (
-                <div className="bg-black/30 rounded-2xl p-1 flex items-center border border-white/5 focus-within:border-white/20 transition-colors">
-                    <input 
-                        type="password" 
-                        value={passphrase} 
-                        onChange={e => setPassphrase(e.target.value)} 
-                        placeholder="Set Encryption Password" 
-                        className="bg-transparent flex-1 px-4 py-3 text-sm text-white focus:outline-none placeholder-zinc-600"
+                <div className="flex items-center gap-2">
+                    <input
+                        type="password"
+                        value={passphrase}
+                        onChange={e => setPassphrase(e.target.value)}
+                        placeholder="Set Encryption Password"
+                        className="input-field h-9 flex-1 px-3 text-sm"
                     />
-                    <button 
-                        onClick={() => void handlePrepareBackup()} 
+                    <button
+                        type="button"
+                        onClick={() => void handlePrepareBackup()}
                         disabled={isPreparing}
-                        className="p-3 bg-white rounded-xl text-black m-1 hover:bg-zinc-200 transition-colors disabled:opacity-50"
+                        aria-label="Encrypt backup"
+                        className="btn-primary h-9 px-3.5 flex items-center justify-center"
                     >
-                        {isPreparing ? <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div> : <ArrowRight size={16} />}
+                        {isPreparing ? <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div> : <ArrowRight size={16} />}
                     </button>
                 </div>
             ) : (
-                <div className="animate-fade-in space-y-3">
-                    <div className="p-3 bg-green-500/10 border border-green-500/20 rounded-xl text-green-400 text-xs text-center font-mono break-all">
+                <div className="space-y-2.5">
+                    <div className="px-3 py-2 bg-[var(--status-success-bg)] border border-[var(--status-success-border)] rounded-[var(--radius-md)] text-[var(--status-success-text)] text-xs font-mono break-all">
                         Ready: {backupFileName}
                     </div>
-                    
-                    <button 
-                        onClick={() => void handleSave()} 
-                        className="w-full py-4 bg-white text-black rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-zinc-200 transition-colors shadow-glow"
+
+                    <button
+                        type="button"
+                        onClick={() => void handleSave()}
+                        className="btn-primary w-full h-9 font-semibold text-sm flex items-center justify-center gap-2"
                     >
-                        <Download size={20} />
+                        <Download size={16} />
                         <span>Save Backup File</span>
                     </button>
-                    
-                    <button onClick={() => setEncryptedBackup(null)} className="w-full py-2 text-xs text-zinc-500 hover:text-white transition-colors">
+
+                    <button type="button" onClick={() => setEncryptedBackup(null)} className="btn-ghost w-full h-9 text-xs">
                         Cancel
                     </button>
                 </div>
             )}
         </div>
 
-        <div className="bg-surface rounded-[2rem] p-6 border border-white/5 space-y-4">
-            <div className="flex items-center gap-4 mb-2">
-                <div className="p-3 bg-white/5 rounded-full text-white"><Upload size={20} /></div>
+        <div className="surface-card p-4 space-y-3">
+            <div className="flex items-center gap-3.5">
+                <div className="inset-well h-9 w-9 flex items-center justify-center text-[var(--text-primary)]"><Upload size={16} /></div>
                 <div>
-                    <h3 className="font-semibold text-white">Restore Data</h3>
-                    <p className="text-zinc-500 text-xs">Import from backup</p>
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">Restore Data</h3>
+                    <p className="text-[var(--text-muted)] text-xs">Import from backup</p>
                 </div>
             </div>
-            
-            <div className="relative group">
-                <input 
-                    type="file" 
-                    ref={fileInputRef} 
+
+            <div className="relative">
+                <input
+                    type="file"
+                    ref={fileInputRef}
                     onChange={handleFileSelect}
                     accept=".cvx,application/json,text/plain,*/*"
-                    onClick={(e) => (e.currentTarget.value = '')} 
+                    onClick={(e) => (e.currentTarget.value = '')}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                 />
-                <div className={`bg-black/30 border border-white/5 rounded-2xl p-4 flex items-center gap-3 ${selectedFile ? 'text-white' : 'text-zinc-500'}`}>
-                    <div className="p-2 bg-white/5 rounded-lg">
-                        {selectedFile ? <Check size={14} className="text-green-400"/> : <Upload size={14} />}
-                    </div>
+                <div className={`inset-well h-9 px-3 flex items-center gap-2.5 ${selectedFile ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>
+                    {selectedFile ? <Check size={14} className="text-[var(--status-success-text)] shrink-0"/> : <Upload size={14} className="shrink-0" />}
                     <span className="text-xs truncate font-mono">
-                        {selectedFile ? selectedFile.name : 'Tap to select backup file...'}
+                        {selectedFile ? selectedFile.name : 'Select backup file...'}
                     </span>
                 </div>
             </div>
 
             {selectedFile && (
-                <div className="bg-black/30 rounded-2xl p-1 flex items-center border border-white/5 focus-within:border-white/20 transition-colors animate-fade-in">
-                    <input 
-                        type="password" 
-                        value={passphrase} 
-                        onChange={e => setPassphrase(e.target.value)} 
-                        placeholder="Enter Decryption Password" 
-                        className="bg-transparent flex-1 px-4 py-3 text-sm text-white focus:outline-none placeholder-zinc-600"
+                <div className="flex items-center gap-2">
+                    <input
+                        type="password"
+                        value={passphrase}
+                        onChange={e => setPassphrase(e.target.value)}
+                        placeholder="Enter Decryption Password"
+                        className="input-field h-9 flex-1 px-3 text-sm"
                     />
-                    <button 
-                        onClick={() => void handleImport()} 
+                    <button
+                        type="button"
+                        onClick={() => void handleImport()}
                         disabled={isImporting}
-                        className="p-3 bg-white rounded-xl text-black m-1 hover:bg-zinc-200 transition-colors disabled:opacity-50"
+                        aria-label="Restore backup"
+                        className="btn-primary h-9 px-3.5 flex items-center justify-center"
                     >
-                        {isImporting ? <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div> : <Check size={16} />}
+                        {isImporting ? <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div> : <Check size={16} />}
                     </button>
                 </div>
             )}
         </div>
 
-        <div className="bg-surface rounded-[2rem] p-6 border border-white/5 flex items-center justify-between cursor-pointer hover:bg-surfaceHighlight transition-colors" onClick={() => setShowLegalModal(true)}>
-            <div className="flex items-center gap-4">
-                <div className="p-3 bg-white/5 rounded-full text-white"><FileText size={20} /></div>
+        <button
+            type="button"
+            className="surface-card w-full text-left p-4 flex items-center justify-between hover:border-[var(--border-strong)] transition-[border-color,transform] duration-150 active:translate-y-px"
+            onClick={() => setShowLegalModal(true)}
+        >
+            <div className="flex items-center gap-3.5">
+                <div className="inset-well h-9 w-9 flex items-center justify-center text-[var(--text-primary)]"><FileText size={16} /></div>
                 <div>
-                    <h3 className="font-semibold text-white">Legal & Open Source</h3>
-                    <p className="text-zinc-500 text-xs">Attributions, font licenses & offline guarantee</p>
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">Legal & Open Source</h3>
+                    <p className="text-[var(--text-muted)] text-xs">Attributions, font licenses & offline guarantee</p>
                 </div>
             </div>
-            <ArrowRight size={16} className="text-zinc-600" />
-        </div>
+            <ArrowRight size={16} className="text-[var(--text-muted)]" />
+        </button>
 
-        <div className="bg-red-500/5 rounded-[2rem] p-6 border border-red-500/10 flex items-center justify-between cursor-pointer hover:bg-red-500/10 transition-colors active:scale-[0.98]" onClick={() => { if(!showDeleteConfirm) setShowDeleteConfirm(true); }}>
-            <div className="flex items-center gap-4">
-                <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={20} /></div>
+        <button
+            type="button"
+            className="w-full text-left bg-[var(--status-danger-bg)] rounded-[var(--radius-lg)] p-4 border border-[var(--status-danger-border)] flex items-center justify-between hover:opacity-90 transition-opacity duration-150"
+            onClick={() => { if(!showDeleteConfirm) setShowDeleteConfirm(true); }}
+        >
+            <div className="flex items-center gap-3.5">
+                <div className="h-9 w-9 bg-[var(--bg-surface)] border border-[var(--status-danger-border)] rounded-[var(--radius-md)] flex items-center justify-center text-[var(--status-danger-text)]"><Trash2 size={16} /></div>
                 <div>
-                    <h3 className="font-semibold text-red-500">Profile Reset</h3>
-                    <p className="text-red-500/50 text-xs">Delete data for {currentUser.name}</p>
+                    <h3 className="text-sm font-semibold text-[var(--status-danger-text)]">Profile Reset</h3>
+                    <p className="text-[var(--status-danger-text)] opacity-80 text-xs">Delete data for {currentUser.name}</p>
                 </div>
             </div>
-            <AlertTriangle size={16} className="text-red-500/50" />
-        </div>
+            <AlertTriangle size={16} className="text-[var(--status-danger-text)]" />
+        </button>
 
         {showDeleteConfirm && (
-            <div className="fixed inset-0 z-[200] bg-black/90 flex flex-col items-center justify-center p-8 animate-fade-in">
-                <div className="bg-surface border border-red-500/30 rounded-[2rem] p-6 w-full max-w-sm">
-                    <h3 className="text-xl font-bold text-red-500 mb-4 text-center">Delete All Data?</h3>
-                    <p className="text-secondary text-sm mb-6 text-center">This will permanently delete all passwords for {currentUser.name}. This cannot be undone.</p>
-                    <div className="flex gap-3">
-                        <button onClick={() => setShowDeleteConfirm(false)} className="flex-1 py-3 bg-white/10 text-white rounded-xl font-medium hover:bg-white/20 transition-colors">
+            <div className="fixed inset-0 z-[200] bg-black/75 flex flex-col items-center justify-center p-6 animate-fade-in">
+                <div role="dialog" aria-modal="true" aria-labelledby="settings-delete-title" className="glass-sheet border-[var(--status-danger-border)] rounded-[var(--radius-lg)] p-6 w-full max-w-sm">
+                    <h3 id="settings-delete-title" className="text-lg font-bold text-[var(--status-danger-text)] mb-2 text-center">Delete All Data?</h3>
+                    <p className="text-[var(--text-secondary)] text-sm mb-5 text-center">This will permanently delete all passwords for {currentUser.name}. This cannot be undone.</p>
+                    <div className="flex gap-2.5">
+                        <button type="button" onClick={() => setShowDeleteConfirm(false)} className="btn-secondary flex-1 h-9 text-sm font-medium">
                             Cancel
                         </button>
-                        <button onClick={() => { setShowDeleteConfirm(false); void Promise.resolve(onWipe()); }} className="flex-1 py-3 bg-red-600 text-white rounded-xl font-medium hover:bg-red-500 transition-colors">
+                        <button type="button" onClick={() => { setShowDeleteConfirm(false); void Promise.resolve(onWipe()); }} className="flex-1 h-9 bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] rounded-[var(--radius-md)] shadow-[var(--shadow-skeuo-key)] text-sm font-semibold hover:opacity-90 transition-opacity duration-150">
                             Delete
                         </button>
                     </div>
@@ -376,56 +466,58 @@ const handleImport = () => {
         )}
 
         {showLegalModal && (
-            <div className="fixed inset-0 z-[200] bg-black/90 flex flex-col items-center justify-center p-6 animate-fade-in" role="dialog" aria-modal="true" aria-labelledby="legal-title">
-                <div className="bg-surface border border-white/10 rounded-[2rem] p-6 w-full max-w-md max-h-[85vh] flex flex-col">
-                    <div className="flex items-center justify-between pb-4 border-b border-white/5 mb-4">
+            <div className="fixed inset-0 z-[200] bg-black/75 flex flex-col items-center justify-center p-6 animate-fade-in" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+                <div className="glass-sheet rounded-[var(--radius-lg)] p-5 w-full max-w-md max-h-[85vh] flex flex-col">
+                    <div className="flex items-center justify-between pb-3.5 border-b border-[var(--border-default)] mb-4">
                         <div>
-                            <h3 id="legal-title" className="text-lg font-bold text-white">Legal & Attribution</h3>
-                            <p className="text-zinc-500 text-xs">100% Offline & Open Source</p>
+                            <h3 id="legal-title" className="text-base font-bold text-[var(--text-primary)]">Legal & Attribution</h3>
+                            <p className="text-[var(--text-muted)] text-xs">100% Offline & Open Source</p>
                         </div>
-                        <button 
+                        <button
+                            type="button"
                             onClick={() => setShowLegalModal(false)}
-                            className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+                            className="btn-ghost h-9 w-9 flex items-center justify-center text-lg"
                             aria-label="Close legal modal"
                         >
                             &times;
                         </button>
                     </div>
 
-                    <div className="overflow-y-auto space-y-4 pr-1 text-xs text-zinc-300 leading-relaxed">
-                        <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-1">
-                            <h4 className="font-semibold text-white text-sm">ZenV Core</h4>
-                            <p className="text-zinc-400">Copyright &copy; 2025 ashroxy. Licensed under the MIT License.</p>
+                    <div className="overflow-y-auto space-y-3 pr-1 text-xs text-[var(--text-secondary)] leading-relaxed">
+                        <div className="inset-well p-3.5 space-y-1">
+                            <h4 className="font-semibold text-[var(--text-primary)] text-sm">ZenV Core</h4>
+                            <p>Copyright &copy; 2025 ashroxy. Licensed under the MIT License.</p>
                         </div>
 
-                        <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-1">
-                            <h4 className="font-semibold text-white text-sm">Vendored Typography</h4>
-                            <p className="font-medium text-zinc-200">Inter</p>
-                            <p className="text-zinc-400">Copyright &copy; 2016 The Inter Project Authors. SIL Open Font License 1.1.</p>
-                            <p className="font-medium text-zinc-200 pt-2">JetBrains Mono</p>
-                            <p className="text-zinc-400">Copyright &copy; 2020 The JetBrains Mono Project Authors. SIL Open Font License 1.1.</p>
+                        <div className="inset-well p-3.5 space-y-1">
+                            <h4 className="font-semibold text-[var(--text-primary)] text-sm">Vendored Typography</h4>
+                            <p className="font-medium text-[var(--text-primary)]">Inter</p>
+                            <p>Copyright &copy; 2016 The Inter Project Authors. SIL Open Font License 1.1.</p>
+                            <p className="font-medium text-[var(--text-primary)] pt-1.5">JetBrains Mono</p>
+                            <p>Copyright &copy; 2020 The JetBrains Mono Project Authors. SIL Open Font License 1.1.</p>
                         </div>
 
-                        <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-1">
-                            <h4 className="font-semibold text-white text-sm">Icons & Runtime</h4>
-                            <p className="text-zinc-400"><strong>Lucide Icons:</strong> ISC License (Lucide Authors)</p>
-                            <p className="text-zinc-400"><strong>React / React DOM:</strong> BSD-3-Clause (Meta Platforms, Inc.)</p>
-                            <p className="text-zinc-400"><strong>Capacitor:</strong> MIT License (Ionic)</p>
+                        <div className="inset-well p-3.5 space-y-1">
+                            <h4 className="font-semibold text-[var(--text-primary)] text-sm">Icons & Runtime</h4>
+                            <p><strong>Lucide Icons:</strong> ISC License (Lucide Authors)</p>
+                            <p><strong>React / React DOM:</strong> BSD-3-Clause (Meta Platforms, Inc.)</p>
+                            <p><strong>Capacitor:</strong> MIT License (Ionic)</p>
                         </div>
 
-                        <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-1">
-                            <h4 className="font-semibold text-white text-sm">Privacy & Zero Network Claim</h4>
-                            <p className="text-zinc-400">
+                        <div className="inset-well p-3.5 space-y-1">
+                            <h4 className="font-semibold text-[var(--text-primary)] text-sm">Privacy & Zero Network Claim</h4>
+                            <p>
                                 ZenV does not connect to any servers, cloud services, or external APIs. No telemetry or analytics are collected.
                                 Release builds omit the Android INTERNET permission to guarantee offline operation at the OS level.
                             </p>
                         </div>
                     </div>
 
-                    <div className="pt-4 border-t border-white/5 mt-4">
-                        <button 
+                    <div className="pt-4 border-t border-[var(--border-default)] mt-4">
+                        <button
+                            type="button"
                             onClick={() => setShowLegalModal(false)}
-                            className="w-full py-3 bg-white text-black font-semibold rounded-xl hover:bg-zinc-200 transition-colors"
+                            className="btn-primary w-full h-9 text-sm font-semibold"
                         >
                             Close
                         </button>
@@ -439,5 +531,4 @@ const handleImport = () => {
   );
 };
 
-// âœ… EXPORT WITH THE NEW NAME
 export default SettingsPage;

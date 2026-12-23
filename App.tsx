@@ -24,8 +24,29 @@ import Intro from './components/Intro';
 import Authority from './components/Authority';
 import UserSelect from './components/UserSelect';
 import ErrorBoundary from './components/ErrorBoundary';
-import { Shield, Key, Settings as SettingsIcon, BookOpen, EyeOff, Terminal } from './components/Icons';
+import { Shield, Key, Settings as SettingsIcon, BookOpen, EyeOff, Terminal, Lock } from './components/Icons';
 import { useAutoLock } from './hooks/useAutoLock';
+import {
+  coreAppendReceiptEvent,
+  coreIssueLease,
+  coreLockSession,
+  type SignedEvent,
+  type VerifyReceiptLogResult,
+} from './services/zenvCoreWasm';
+
+const THEME_STORAGE_KEY = 'zenv_theme';
+
+function toHex(bytes: number[]): string {
+  return bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const NAV_ITEMS: Array<{ id: TabView; icon: typeof Terminal; label: string }> = [
+  { id: 'authority', icon: Terminal, label: 'Auth' },
+  { id: 'vault', icon: Shield, label: 'Vault' },
+  { id: 'generator', icon: Key, label: 'Gen' },
+  { id: 'manual', icon: BookOpen, label: 'Guide' },
+  { id: 'settings', icon: SettingsIcon, label: 'Settings' },
+];
 
 /** Debounce before deriving a key from the master-key field, so a fast typist
  *  triggers one PBKDF2 run instead of one per keystroke. */
@@ -36,12 +57,17 @@ const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
 
-  const [activeTab, setActiveTab] = useState<TabView>('vault');
+  const [activeTab, setActiveTab] = useState<TabView>('authority');
   const [recipes, setRecipes] = useState<PasswordRecipe[]>([]);
   const [masterKey, setMasterKey] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<PasswordRecipe | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);
+  const [receiptEvents, setReceiptEvents] = useState<SignedEvent[]>([]);
+  const [verifiedInfo, setVerifiedInfo] = useState<VerifyReceiptLogResult | null>(null);
+  const receiptEventsRef = useRef<SignedEvent[]>([]);
+  const recordQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const sessionGenerationRef = useRef(0);
 
 
   /**
@@ -71,6 +97,12 @@ const App: React.FC = () => {
   const [reloadToken, setReloadToken] = useState(0);
   const previousProfileId = useRef<string | null>(null);
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      document.documentElement.classList.toggle('dark', saved !== 'light');
+    } catch {
+      document.documentElement.classList.add('dark');
+    }
     setAllUsers(getUsers());
   }, []);
 
@@ -80,13 +112,18 @@ const App: React.FC = () => {
   useEffect(() => {
     if (previousProfileId.current === profileId) return;
     previousProfileId.current = profileId;
+    sessionGenerationRef.current += 1;
     lockStorage();
+    void coreLockSession().catch(() => {});
     loadedFor.current = null;
     needsUnlock.current = false;
     setMasterKey('');
     setRecipes([]);
-    setActiveTab('vault');
+    setActiveTab('authority');
     setVaultError(null);
+    receiptEventsRef.current = [];
+    setReceiptEvents([]);
+    setVerifiedInfo(null);
   }, [profileId]);
   useEffect(() => {
     const token = ++loadToken.current;
@@ -172,19 +209,92 @@ const App: React.FC = () => {
   const handleSwitchUser = () => {
       setMasterKey('');
       setCurrentUser(null);
-      setActiveTab('vault');
+      setActiveTab('authority');
   };
 
   // Lock: drop the key, the at-rest key, and every plaintext in child state.
   const lock = useCallback(() => {
+    sessionGenerationRef.current += 1;
     setMasterKey('');
     lockStorage();
+    void coreLockSession().catch(() => {});
     void clearClipboard();
     setRecipes([]); // re-read on next unlock
+    receiptEventsRef.current = [];
+    setReceiptEvents([]);
+    setVerifiedInfo(null);
     loadedFor.current = null;
     // The vault is now genuinely unreadable, so the next successful unlock must
     // trigger a reload. Without this the emptied vault stayed empty forever.
     needsUnlock.current = true;
+  }, []);
+
+  const handleRecordEvent = useCallback(
+    (payload: Record<string, unknown>) => {
+      if (!masterKey) return Promise.resolve();
+      const gen = sessionGenerationRef.current;
+      const task = recordQueueRef.current.then(async () => {
+        if (gen !== sessionGenerationRef.current) return;
+        let working = receiptEventsRef.current;
+        if (working.length === 0) {
+          const bootstrapLease = await coreIssueLease({
+            master_secret: masterKey,
+            authority_scope: 'zenv-web-authority',
+            authority_epoch: 1,
+            audience: 'genesis',
+            scope: 'authority',
+            ttl_secs: 60,
+            now_unix: Math.floor(Date.now() / 1000),
+          });
+          const authorityPublicKey = (
+            bootstrapLease.lease as { authority_public_key?: number[] }
+          )?.authority_public_key;
+          if (!Array.isArray(authorityPublicKey) || authorityPublicKey.length !== 32) {
+            throw new Error('Failed to derive authority genesis public key.');
+          }
+          const genesis = await coreAppendReceiptEvent({
+            master_secret: masterKey,
+            device_label: 'zenv-web-authority',
+            parents_hex: [],
+            lamport: 1,
+            payload: {
+              AuthorizeDevice: {
+                device: authorityPublicKey,
+                label: 'zenv-web-authority',
+              },
+            },
+          });
+          working = [genesis.event];
+        }
+
+        const head = working[working.length - 1];
+        const res = await coreAppendReceiptEvent({
+          master_secret: masterKey,
+          device_label: 'zenv-web-authority',
+          parents_hex: head ? [toHex(head.id)] : [],
+          lamport: working.length + 1,
+          payload,
+        });
+        if (gen !== sessionGenerationRef.current) return;
+        const next = [...working, res.event];
+        receiptEventsRef.current = next;
+        setReceiptEvents(next);
+        setVerifiedInfo(null);
+      });
+      recordQueueRef.current = task.catch((err: unknown) => {
+        if (gen === sessionGenerationRef.current) {
+          setVaultError(err instanceof Error ? err.message : 'Failed to append receipt event.');
+        }
+      });
+      return recordQueueRef.current;
+    },
+    [masterKey],
+  );
+
+  const handleImportEvents = useCallback((events: SignedEvent[], result: VerifyReceiptLogResult) => {
+    receiptEventsRef.current = events;
+    setReceiptEvents(events);
+    setVerifiedInfo(result);
   }, []);
 
   const { isPrivacyActive, dismissPrivacy } = useAutoLock({
@@ -269,22 +379,62 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-background text-primary overflow-hidden relative selection:bg-white/20 pt-safe">
+    <div className="h-full w-full flex flex-col md:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden relative pt-safe">
       {showIntro && <Intro onComplete={() => setShowIntro(false)} />}
-      <div className="absolute inset-0 bg-spotlight pointer-events-none z-0"></div>
       {isPrivacyActive && !showIntro && (
           <div
-            className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-3xl flex flex-col items-center justify-center text-center p-8 animate-fade-in cursor-pointer"
+            className="fixed inset-0 z-[100] bg-[var(--bg-canvas)] flex flex-col items-center justify-center text-center p-8 animate-fade-in cursor-pointer"
             onClick={dismissPrivacy}
           >
-              <div className="p-8 bg-surface rounded-full border border-white/10 shadow-glow mb-6 animate-pulse">
-                  <EyeOff size={48} className="text-white" />
+              <div className="p-6 surface-card mb-6">
+                  <EyeOff size={40} className="text-[var(--text-primary)]" />
               </div>
-              <h2 className="text-3xl font-bold text-white mb-2 tracking-tight">Locked</h2>
-              <p className="text-secondary text-sm">Tap to resume session</p>
+              <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-2 tracking-tight">Locked</h2>
+              <p className="text-[var(--text-secondary)] text-sm">Tap to resume session</p>
           </div>
       )}
-      <main className={`flex-1 overflow-hidden relative z-10 transition-opacity duration-500 ${isPrivacyActive ? 'opacity-0' : 'opacity-100'}`}>
+      {currentUser && !showIntro && (
+        <aside
+          aria-label="Primary navigation"
+          className={`hidden md:flex md:w-[220px] md:shrink-0 md:flex-col border-r border-[var(--border-default)] bg-[var(--bg-surface)] p-4 justify-between transition-opacity duration-150 ${
+            isPrivacyActive ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          <div className="space-y-6">
+            <div className="px-2 pt-2">
+              <div className="text-lg font-bold tracking-tight text-[var(--text-primary)]">ZenV</div>
+              <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">{currentUser.name}</p>
+            </div>
+            <nav className="space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`w-full flex items-center gap-3 px-3 h-10 text-sm font-medium rounded-[var(--radius-md)] ${
+                      active
+                        ? 'btn-primary'
+                        : 'btn-ghost text-[var(--text-secondary)] justify-start'
+                    }`}
+                  >
+                    <item.icon size={17} strokeWidth={active ? 2.25 : 1.75} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+          <div className="inset-well px-3 py-2.5 flex items-center gap-2 text-[11px] font-mono text-[var(--text-secondary)]">
+            <Lock size={13} className="shrink-0 text-[var(--text-muted)]" />
+            <span className="truncate">Offline &middot; No INTERNET</span>
+          </div>
+        </aside>
+      )}
+      <main className={`flex-1 overflow-hidden relative z-10 transition-opacity duration-150 ${isPrivacyActive ? 'opacity-0' : 'opacity-100'}`}>
+        <div className="h-full w-full md:max-w-5xl md:mx-auto">
         {!currentUser && !showIntro ? (
             <UserSelect
                 users={allUsers}
@@ -295,9 +445,9 @@ const App: React.FC = () => {
         ) : currentUser ? (
             <>
                 {vaultError && (
-                  <div role="alert" className="mx-4 mt-4 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300 flex items-start gap-2">
+                  <div role="alert" className="mx-4 sm:mx-6 mt-4 surface-card border-[var(--status-danger-border)] px-4 py-3 text-sm text-[var(--status-danger-text)] flex items-start gap-2">
                     <span className="flex-1">{vaultError}</span>
-                    <button onClick={() => setVaultError(null)} className="text-red-300/70 hover:text-red-200" aria-label="Dismiss">&times;</button>
+                    <button onClick={() => setVaultError(null)} className="opacity-75 hover:opacity-100 transition-opacity duration-150" aria-label="Dismiss">&times;</button>
                   </div>
                 )}
                 {activeTab === 'vault' && (
@@ -325,7 +475,15 @@ const App: React.FC = () => {
                 )}
                 {activeTab === 'authority' && (
                 <ErrorBoundary>
-                  <Authority masterKey={masterKey} setMasterKey={setMasterKey} />
+                  <Authority
+                    masterKey={masterKey}
+                    setMasterKey={setMasterKey}
+                    receiptEvents={receiptEvents}
+                    verifiedInfo={verifiedInfo}
+                    onRecordEvent={handleRecordEvent}
+                    onVerified={setVerifiedInfo}
+                    onImportEvents={handleImportEvents}
+                  />
                 </ErrorBoundary>
                 )}
                 {activeTab === 'manual' && <Manual />}
@@ -343,31 +501,29 @@ const App: React.FC = () => {
                 )}
             </>
         ) : null}
+        </div>
       </main>
       {currentUser && !showIntro && (
-        <div className={`fixed bottom-0 left-0 right-0 z-50 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] transition-all duration-500 ${isPrivacyActive ? 'translate-y-full' : 'translate-y-0'}`}>
-            <nav className="mx-auto max-w-md bg-surface/80 backdrop-blur-xl border border-white/10 rounded-full shadow-2xl flex justify-between items-center px-6 py-4">
-                {[
-                    { id: 'vault', icon: Shield, label: 'Vault' },
-                    { id: 'generator', icon: Key, label: 'Gen' },
-                    { id: 'authority', icon: Terminal, label: 'Auth' },
-                    { id: 'manual', icon: BookOpen, label: 'Guide' },
-                    { id: 'settings', icon: SettingsIcon, label: 'Settings' },
-                ].map((item) => (
-                    <button
-                        key={item.id}
-                        onClick={() => setActiveTab(item.id as TabView)}
-                        aria-current={activeTab === item.id ? 'page' : undefined}
-                        className={`flex flex-col items-center gap-1 transition-all duration-300 ${
-                            activeTab === item.id
-                            ? 'text-white scale-110'
-                            : 'text-zinc-500 hover:text-zinc-300'
-                        }`}
-                    >
-                    <item.icon size={24} strokeWidth={activeTab === item.id ? 2.5 : 2} />
-                    <span className="text-[10px] font-medium tracking-wide">{item.label}</span>
-                    </button>
-                ))}
+        <div className={`md:hidden fixed bottom-0 left-0 right-0 z-50 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] transition-[transform,opacity] duration-150 ${isPrivacyActive ? 'translate-y-full opacity-0' : 'translate-y-0 opacity-100'}`}>
+            <nav className="mx-auto max-w-md glass-dock rounded-[var(--radius-lg)] flex justify-between items-center gap-1 p-1.5">
+                {NAV_ITEMS.map((item) => {
+                    const active = activeTab === item.id;
+                    return (
+                        <button
+                            key={item.id}
+                            onClick={() => setActiveTab(item.id)}
+                            aria-current={active ? 'page' : undefined}
+                            className={`flex-1 flex flex-col items-center justify-center gap-1 py-2 ${
+                                active
+                                ? 'btn-primary'
+                                : 'btn-secondary border-transparent shadow-none bg-transparent text-[var(--text-muted)]'
+                            }`}
+                        >
+                        <item.icon size={18} strokeWidth={active ? 2.25 : 1.75} />
+                        <span className="text-[11px] font-medium tracking-tight">{item.label}</span>
+                        </button>
+                    );
+                })}
             </nav>
         </div>
       )}

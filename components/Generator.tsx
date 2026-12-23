@@ -139,18 +139,18 @@ const Generator: React.FC<GeneratorProps> = ({ masterKey, setMasterKey, userProf
   return (
     <div className="h-full flex flex-col font-sans px-6 pt-8 pb-40 overflow-y-auto">
 
-      <h1 className="text-3xl font-bold tracking-tight text-white mb-8">
-          Generate <span className="text-zinc-400">Pass</span>
+      <h1 className="text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-6">
+          Generate <span className="text-[var(--text-muted)]">Pass</span>
       </h1>
 
-      <div className="space-y-6">
-        <div className="bg-surface rounded-[2rem] p-6 border border-white/5 relative overflow-hidden group">
-            <div className="flex justify-between items-center mb-4">
-                <span className="text-sm font-semibold text-zinc-400 uppercase tracking-wider">Master Key</span>
+      <div className="space-y-5">
+        <div className="surface-card p-5">
+            <div className="flex justify-between items-center mb-3">
+                <span className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">Master Key</span>
                 {masterKey && (
                      <div className="flex gap-1" role="meter" aria-valuenow={strength} aria-valuemin={0} aria-valuemax={STRENGTH_STEPS} aria-label="Master key strength">
                          {[1,2,3,4,5].map(i => (
-                             <div key={i} className={`h-1.5 w-4 rounded-full transition-colors ${i <= strength ? 'bg-white' : 'bg-white/10'}`}></div>
+                             <div key={i} className={`h-1.5 w-4 rounded-[var(--radius-sm)] transition-colors duration-150 ${i <= strength ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-subtle)]'}`}></div>
                          ))}
                      </div>
                 )}
@@ -165,18 +165,19 @@ const Generator: React.FC<GeneratorProps> = ({ masterKey, setMasterKey, userProf
                     aria-invalid={keyTooWeak}
                     autoComplete="off"
                     spellCheck={false}
-                    className="w-full bg-black/30 border border-white/10 rounded-full px-6 py-4 text-white placeholder-zinc-600 focus:outline-none focus:border-white/30 transition-colors font-mono tracking-wider"
+                    className="input-field w-full h-9 pl-3 pr-9 text-sm font-mono tracking-wider"
                 />
                 <button
+                    type="button"
                     onClick={() => setShowMaster(!showMaster)}
-                    className="absolute right-4 top-4 text-zinc-500 hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors duration-150"
                     aria-label={showMaster ? 'Hide master key' : 'Show master key'}
                 >
-                    {showMaster ? <EyeOff size={20} /> : <Eye size={20} />}
+                    {showMaster ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
             </div>
             {keyTooWeak && (
-                <p className="mt-3 flex items-start gap-2 text-xs text-amber-400">
+                <p className="mt-3 flex items-start gap-2 text-xs bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-[var(--status-warning-text)] rounded-[var(--radius-md)] px-3 py-2 tabular-nums">
                     <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                     <span>
                         Too weak: about {keyBits} bits of entropy, {MIN_MASTER_KEY_BITS} required.
@@ -185,14 +186,14 @@ const Generator: React.FC<GeneratorProps> = ({ masterKey, setMasterKey, userProf
                 </p>
             )}
         </div>
-        <div className="space-y-4">
+        <div className="space-y-3">
              <div className="relative">
                  <input
                     value={service}
                     onChange={e => setService(e.target.value)}
                     placeholder="Website (e.g. google.com)"
                     aria-label="Website or service name"
-                    className="w-full bg-surface hover:bg-surfaceHighlight border border-white/5 rounded-full px-6 py-4 text-white placeholder-zinc-500 focus:outline-none focus:border-white/20 transition-all"
+                    className="input-field w-full h-9 px-3 text-sm"
                  />
              </div>
              <div className="relative">
@@ -204,13 +205,13 @@ const Generator: React.FC<GeneratorProps> = ({ masterKey, setMasterKey, userProf
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    className="w-full bg-surface hover:bg-surfaceHighlight border border-white/5 rounded-full px-6 py-4 text-white placeholder-zinc-500 focus:outline-none focus:border-white/20 transition-all"
+                    className="input-field w-full h-9 px-3 text-sm"
                  />
              </div>
         </div>
-        <div className="bg-surface rounded-[2rem] p-6 border border-white/5 space-y-6">
+        <div className="surface-card p-5 space-y-5">
             <div className="flex justify-between items-center">
-                <span className="text-sm font-medium text-zinc-300">Length: {length}</span>
+                <span className="text-sm font-medium text-[var(--text-secondary)] tabular-nums">Length: {length}</span>
                 <input
                     type="range"
                     min={MIN_PASSWORD_LENGTH}
@@ -218,23 +219,25 @@ const Generator: React.FC<GeneratorProps> = ({ masterKey, setMasterKey, userProf
                     value={length}
                     onChange={e => setLength(parseInt(e.target.value, 10))}
                     aria-label="Password length"
-                    className="w-1/2"
+                    className="w-1/2 accent-[var(--accent-primary)]"
                 />
             </div>
             <div className="flex justify-between items-center">
-                <span className="text-sm font-medium text-zinc-300">Version: {counter}</span>
+                <span className="text-sm font-medium text-[var(--text-secondary)] tabular-nums">Version: {counter}</span>
                 <div className="flex gap-2">
                     <button
+                        type="button"
                         onClick={() => setCounter(Math.max(1, counter-1))}
                         disabled={counter <= 1}
                         aria-label="Decrease version"
-                        className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center disabled:opacity-40"
+                        className="btn-secondary w-9 h-9 flex items-center justify-center"
                     >-</button>
                     <button
+                        type="button"
                         onClick={() => setCounter(Math.min(MAX_COUNTER, counter+1))}
                         disabled={counter >= MAX_COUNTER}
                         aria-label="Increase version"
-                        className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center disabled:opacity-40"
+                        className="btn-secondary w-9 h-9 flex items-center justify-center"
                     >+</button>
                 </div>
             </div>
@@ -247,10 +250,13 @@ const Generator: React.FC<GeneratorProps> = ({ masterKey, setMasterKey, userProf
                 ].map((opt) => (
                     <button
                         key={opt.name}
+                        type="button"
                         onClick={() => toggleClass(opt.v, opt.s)}
                         aria-pressed={opt.v}
                         aria-label={`Toggle ${opt.name}`}
-                        className={`flex-1 py-3 rounded-xl text-xs font-bold transition-all border ${opt.v ? 'bg-white text-black border-white' : 'bg-transparent text-zinc-500 border-white/10'}`}
+                        className={`flex-1 h-9 text-xs font-bold ${
+                            opt.v ? 'btn-primary' : 'btn-secondary text-[var(--text-secondary)]'
+                        }`}
                     >
                         {opt.l}
                     </button>
@@ -258,28 +264,40 @@ const Generator: React.FC<GeneratorProps> = ({ masterKey, setMasterKey, userProf
             </div>
         </div>
         <button
+            type="button"
             onClick={requestGeneration}
             disabled={!masterKey || !service || !username || isGenerating || keyTooWeak}
-            className="w-full bg-white text-black font-bold py-5 rounded-full shadow-glow active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-lg tracking-wide"
+            className="btn-primary w-full h-11 font-semibold text-sm tracking-wide"
         >
             {isGenerating ? 'Computing...' : 'Generate Password'}
         </button>
 
         {error && (
-            <p role="alert" className="flex items-start gap-2 text-sm text-red-400 bg-surface border border-red-500/20 rounded-2xl px-4 py-3">
+            <p role="alert" className="flex items-start gap-2 text-sm bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] rounded-[var(--radius-md)] px-4 py-3">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
             </p>
         )}
         {generated && (
-             <div className="animate-float mt-4 bg-surfaceHighlight border border-white/10 rounded-[2rem] p-8 text-center relative overflow-hidden">
-                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-white/50 to-transparent opacity-50"></div>
-                 <div className="font-mono text-2xl text-white mb-4 break-all">{displayPassword}</div>
-                 <div className="flex justify-center gap-4">
-                     <button onClick={() => void handleCopy()} className="flex items-center gap-2 px-6 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-medium transition-colors">
+             <div className="surface-card mt-2 p-5 text-center animate-fade-in">
+                 <div className="inset-well px-4 py-3 mb-4 font-mono text-xl text-[var(--text-primary)] break-all select-all">{displayPassword}</div>
+                 <div className="flex justify-center gap-3">
+                     <button
+                        type="button"
+                        onClick={() => void handleCopy()}
+                        className={`h-9 inline-flex items-center gap-2 px-4 text-sm font-medium ${
+                            copied
+                              ? 'rounded-[var(--radius-md)] border bg-[var(--status-success-bg)] border-[var(--status-success-border)] text-[var(--status-success-text)]'
+                              : 'btn-secondary'
+                        }`}
+                     >
                         {copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : 'Copy'}
                      </button>
-                     <button onClick={handleSave} className="flex items-center gap-2 px-6 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-medium transition-colors">
+                     <button
+                        type="button"
+                        onClick={handleSave}
+                        className="btn-secondary h-9 inline-flex items-center gap-2 px-4 text-sm font-medium"
+                     >
                         Save
                      </button>
                  </div>

@@ -135,16 +135,14 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
     onDelete(recipe.id);
   };
 
-  // Generate a deterministic glossy gradient based on the service name
+  // Generate a deterministic accent swatch based on the service name
   const getAvatarStyle = (name: string) => {
     let hash = 0;
     for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
     const h1 = Math.abs(hash % 360);
-    const h2 = (h1 + 40) % 360;
+    const h2 = (h1 + 36) % 360;
     return {
-      background: `linear-gradient(135deg, hsl(${h1}, 70%, 55%), hsl(${h2}, 85%, 45%))`,
-      boxShadow: `0 4px 15px hsl(${h1}, 70%, 55%, 0.3)`,
-      textShadow: '0 1px 2px rgba(0,0,0,0.3)'
+      background: `linear-gradient(135deg, hsl(${h1}, 62%, 44%), hsl(${h2}, 70%, 36%))`,
     };
   };
 
@@ -153,54 +151,54 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
   return (
     <div className="flex flex-col h-full font-sans">
       {message && (
-          <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-surface border border-white/10 rounded-full shadow-glow animate-fade-in">
-              <span className="text-sm text-white">{message}</span>
+          <div role="status" className="fixed top-8 left-1/2 -translate-x-1/2 z-50 px-4 py-2 glass-sheet rounded-[var(--radius-md)] animate-fade-in">
+              <span className="text-sm text-[var(--text-primary)]">{message}</span>
           </div>
       )}
-      <div className="px-6 pt-8 pb-4 sticky top-0 z-20 bg-background/80 backdrop-blur-xl">
-        <div className="flex justify-between items-start mb-6">
+      <div className="px-6 pt-8 pb-4 sticky top-0 z-20 bg-[var(--bg-canvas)] border-b border-[var(--border-default)]">
+        <div className="flex justify-between items-start mb-5">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight text-white mb-1">
-                    {userProfile.name}'s <span className="text-zinc-500">Vault</span>
+                <h1 className="text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-1">
+                    {userProfile.name}&apos;s <span className="text-[var(--text-muted)]">Vault</span>
                 </h1>
-                <p className="text-sm text-zinc-500 font-medium">
+                <p className="text-sm text-[var(--text-secondary)] font-medium tabular-nums">
                     {recipes.length} Secure Items
                     {firstRecipe !== undefined && needsDerivationUpgrade(firstRecipe) && (
-                        <span className="ml-2 text-amber-400/80 text-xs">legacy derivation</span>
+                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 text-xs font-medium bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-[var(--status-warning-text)] rounded-[var(--radius-sm)]">
+                            legacy derivation
+                        </span>
                     )}
                 </p>
             </div>
             <button
+                type="button"
                 onClick={() => { if(navigator.vibrate) navigator.vibrate(10); onAdd(); }}
-                className="bg-white text-black p-3 rounded-full hover:bg-zinc-200 transition-colors shadow-sm"
+                className="btn-primary h-9 w-9 inline-flex items-center justify-center"
                 aria-label="Add account"
             >
-                <Plus size={24} strokeWidth={2.5} />
+                <Plus size={18} strokeWidth={2.5} />
             </button>
         </div>
-        <div className="relative group">
-            <div className="absolute inset-0 bg-white/5 rounded-full blur-sm group-focus-within:bg-white/10 transition-all"></div>
-            <div className="relative bg-surfaceHighlight border border-white/5 rounded-full flex items-center px-4 py-3">
-                <Search className="text-zinc-500 mr-3" size={18} />
-                <input
-                    type="text"
-                    placeholder="Search accounts..."
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    aria-label="Search accounts"
-                    className="bg-transparent w-full focus:outline-none text-white placeholder-zinc-500 text-sm font-medium"
-                />
-            </div>
+        <div className="inset-well focus-within:border-[var(--border-strong)] h-9 flex items-center px-3 transition-[border-color] duration-150">
+            <Search className="text-[var(--text-muted)] mr-2.5 shrink-0" size={16} />
+            <input
+                type="text"
+                placeholder="Search accounts..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                aria-label="Search accounts"
+                className="bg-transparent w-full focus:outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm font-medium"
+            />
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 pb-40 space-y-3">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-40 space-y-3">
         {!masterKey && setMasterKey && (
-          <div className="bg-surface border border-white/10 rounded-[2rem] p-6 mb-2 space-y-4 shadow-xl">
+          <div className="surface-card p-5 mb-2 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-white/5 rounded-full text-white"><Key size={20} /></div>
+              <div className="inset-well p-2.5 text-[var(--text-primary)]"><Key size={18} /></div>
               <div>
-                <h3 className="font-semibold text-white">Vault is Locked</h3>
-                <p className="text-zinc-500 text-xs">Enter your Master Key to decrypt your accounts</p>
+                <h3 className="font-semibold text-[var(--text-primary)]">Vault is Locked</h3>
+                <p className="text-[var(--text-secondary)] text-xs">Enter your Master Key to decrypt your accounts</p>
               </div>
             </div>
             <form
@@ -222,12 +220,12 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
                   aria-label="Master key to unlock vault"
                   autoComplete="off"
                   spellCheck={false}
-                  className="w-full bg-black/40 border border-white/10 rounded-full px-5 py-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-white/30 font-mono"
+                  className="input-field w-full h-9 pl-3 pr-9 text-sm font-mono"
                 />
                 <button
                   type="button"
                   onClick={() => setShowQuickKey(!showQuickKey)}
-                  className="absolute right-4 top-3 text-zinc-500 hover:text-white"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors duration-150"
                   aria-label={showQuickKey ? 'Hide master key' : 'Show master key'}
                 >
                   {showQuickKey ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -236,7 +234,7 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
               <button
                 type="submit"
                 disabled={!quickKey}
-                className="px-6 bg-white text-black font-bold rounded-full text-sm hover:bg-zinc-200 transition-colors disabled:opacity-40"
+                className="btn-primary h-9 px-4 font-semibold text-sm"
               >
                 Unlock
               </button>
@@ -245,26 +243,27 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
         )}
 
         {filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-64 text-zinc-600 space-y-4">
-                <div className="p-6 rounded-full bg-surface border border-white/5">
-                    {search ? <Search size={32} className="opacity-50" /> : <Shield size={32} className="opacity-50" />}
+            <div className="flex flex-col items-center justify-center h-64 text-[var(--text-muted)] space-y-4">
+                <div className="surface-card p-5">
+                    {search ? <Search size={28} className="opacity-60" /> : <Shield size={28} className="opacity-60" />}
                 </div>
                 {search ? (
                   <div className="text-center space-y-2">
-                    <p className="font-medium text-zinc-400 text-sm">No accounts matching &ldquo;{search}&rdquo;</p>
+                    <p className="font-medium text-[var(--text-secondary)] text-sm">No accounts matching &ldquo;{search}&rdquo;</p>
                     <button
+                      type="button"
                       onClick={() => setSearch('')}
-                      className="px-4 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-full text-xs font-medium transition-colors"
+                      className="btn-secondary h-9 px-4 text-xs font-medium"
                     >
                       Clear search
                     </button>
                   </div>
                 ) : !masterKey ? (
-                  <p className="font-medium text-sm text-zinc-500 max-w-xs text-center">
+                  <p className="font-medium text-sm text-[var(--text-secondary)] max-w-xs text-center">
                     Enter your Master Key above to view and decrypt your saved accounts.
                   </p>
                 ) : (
-                  <p className="font-medium">No items in vault</p>
+                  <p className="font-medium text-sm text-[var(--text-secondary)]">No items in vault</p>
                 )}
             </div>
         ) : (
@@ -275,38 +274,40 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
                 <div
                     key={recipe.id}
                     onClick={() => onEdit(recipe)}
-                    className="group relative bg-surface hover:bg-surfaceHighlight border border-white/5 rounded-[2rem] p-4 transition-all active:scale-[0.98] cursor-pointer"
+                    className="surface-card group relative p-4 hover:border-[var(--border-strong)] transition-[border-color,transform] duration-150 active:scale-[0.99] cursor-pointer"
                 >
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3.5">
                         <div
-                            className="w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-sm tracking-widest"
+                            className="w-10 h-10 rounded-[var(--radius-md)] flex items-center justify-center text-white font-bold text-xs tracking-widest shrink-0"
                             style={getAvatarStyle(recipe.serviceName)}
                         >
                             {getInitials(recipe.serviceName)}
                         </div>
                         <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-white text-base truncate">
+                            <h3 className="font-semibold text-[var(--text-primary)] text-sm truncate">
                                 {recipe.serviceName}
                             </h3>
-                            <p className="text-zinc-500 text-xs truncate font-mono mt-0.5">
+                            <p className="text-[var(--text-secondary)] text-xs truncate font-mono mt-0.5">
                                 {recipe.username}
                             </p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex items-center gap-1.5">
                              {revealed && (
-                                <div className="absolute inset-0 bg-surfaceHighlight/95 backdrop-blur-md rounded-[2rem] z-10 flex items-center justify-between px-6 animate-fade-in">
-                                    <span className="font-mono text-white text-sm tracking-wider select-all break-all">{revealed}</span>
-                                    <div className="flex gap-1">
+                                <div className="inset-well absolute inset-0 rounded-[var(--radius-lg)] border-[var(--border-strong)] z-10 flex items-center justify-between px-4 gap-2 animate-fade-in">
+                                    <span className="font-mono text-[var(--text-primary)] text-sm tracking-wider select-all break-all">{revealed}</span>
+                                    <div className="flex gap-1.5 shrink-0">
                                         <button
+                                            type="button"
                                             onClick={(e) => handleDelete(e, recipe)}
-                                            className="p-2 bg-black/50 rounded-full text-red-400 hover:text-red-300"
+                                            className="h-9 w-9 inline-flex items-center justify-center rounded-[var(--radius-md)] bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] shadow-[var(--shadow-skeuo-key)] hover:opacity-90 transition-opacity duration-150"
                                             aria-label={`Delete ${recipe.serviceName}`}
                                         >
                                             <Trash2 size={16} />
                                         </button>
                                         <button
+                                            type="button"
                                             onClick={(e) => { e.stopPropagation(); void handleReveal(e, recipe); }}
-                                            className="p-2 bg-black/50 rounded-full text-zinc-400"
+                                            className="btn-secondary h-9 w-9 inline-flex items-center justify-center"
                                             aria-label="Hide password"
                                         >
                                             <EyeOff size={16} />
@@ -317,7 +318,7 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
 
                             {legacy && !revealed && (
                                 <span
-                                    className="self-center text-[10px] font-medium text-amber-400/80 border border-amber-400/30 rounded-full px-2 py-0.5"
+                                    className="self-center text-[10px] font-medium tabular-nums bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-[var(--status-warning-text)] rounded-[var(--radius-sm)] px-1.5 py-0.5"
                                     title="Created before the salt fix. Its password cannot be upgraded without changing it."
                                 >
                                     v1
@@ -325,20 +326,24 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
                             )}
 
                             <button
+                                type="button"
                                 onClick={(e) => void handleReveal(e, recipe)}
-                                className="p-3 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+                                className="h-9 w-9 inline-flex items-center justify-center rounded-[var(--radius-md)] hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-[background-color,color] duration-150"
                                 aria-label={revealed ? `Hide ${recipe.serviceName} password` : `Reveal ${recipe.serviceName} password`}
                             >
-                                {revealed ? <EyeOff size={20} /> : <Eye size={20} />}
+                                {revealed ? <EyeOff size={18} /> : <Eye size={18} />}
                             </button>
                             <button
+                                type="button"
                                 onClick={(e) => void handleCopy(e, recipe)}
-                                className={`p-3 rounded-full hover:bg-white/10 transition-colors ${
-                                    copiedId === recipe.id ? 'text-green-400' : 'text-zinc-400 hover:text-white'
+                                className={`h-9 w-9 inline-flex items-center justify-center rounded-[var(--radius-md)] transition-[background-color,color] duration-150 ${
+                                    copiedId === recipe.id
+                                      ? 'bg-[var(--status-success-bg)] text-[var(--status-success-text)]'
+                                      : 'hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                                 }`}
                                 aria-label={`Copy ${recipe.serviceName} password`}
                             >
-                                <Copy size={20} />
+                                <Copy size={18} />
                             </button>
                         </div>
                     </div>

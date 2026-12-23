@@ -1,0 +1,418 @@
+<section class="page" id="page-console">
+  <div class="con-shell">
+    <div class="con-status" style="flex-wrap:wrap;gap:12px">
+      <span class="micro">console</span>
+      <span class="helper" style="gap:8px;flex-wrap:wrap">
+        <span class="orb" id="zenvKeyOrb"></span>
+        <input id="zenvKeyInput" type="password" placeholder="Master key (Argon2id)…" aria-label="Master key for Argon2id signing" style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--fg,#f4f3ec);font-family:var(--mono,monospace);font-size:11px;width:190px;outline:none" />
+        <button id="zenvKeyBtn" type="button" class="btn" style="padding:4px 11px;font-size:11px;border-radius:999px">Unlock</button>
+        <span class="pill-live" id="zenvKeyState"><span class="dot-live"></span>Locked</span>
+      </span>
+    </div>
+
+<section class="view on" id="view-approve" role="tabpanel">
+    <div class="pagehead" style="--i:0">
+      <div>
+        <h2>Approve an access pass</h2>
+        <p>Choose whether this agent may only inspect and stage work, or execute one irreversible action before expiring.</p>
+      </div>
+      <div class="right">
+        <span class="st prep" id="sessionChip">
+          <span class="sd"></span> Session · 8f2a-c19
+        </span>
+      </div>
+    </div>
+
+    <div class="split">
+      <!-- ---------- left column ---------- -->
+      <div style="display:grid;gap:16px">
+        <!-- MODE SWITCH -->
+        <div class="card" style="--i:1" data-spot>
+          <div class="card-b" style="padding:16px">
+            <div class="modes" id="modes" role="group" aria-label="Pass mode">
+              <span class="glow"></span>
+              <button data-mode="prepare" aria-pressed="true">
+                <span class="ico">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 12S5.6 5.5 12 5.5 21.8 12 21.8 12 18.4 18.5 12 18.5 2.2 12 2.2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
+                </span>
+                <span>
+                  <span class="t">Look &amp; Prepare <span class="tag reuse">Reusable</span></span>
+                  <span class="d">Inspect files, run checks, stage a change. Can never commit anything permanent.</span>
+                </span>
+              </button>
+              <button data-mode="oneshot" aria-pressed="false">
+                <span class="ico">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.2H11l-1 8.8 8.5-11.2H12l1-8.8Z"/></svg>
+                </span>
+                <span>
+                  <span class="t">One-Time Action <span class="tag single">Single use</span></span>
+                  <span class="d">One specific irreversible action. The pass burns itself the instant it is used.</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ACTION CARD -->
+        <div class="card" style="--i:2" data-spot>
+          <div class="card-h">
+            <span class="lico" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(255,255,255,.06);border:1px solid var(--line);color:#c9c6d0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+            </span>
+            <h3>What exactly am I approving?</h3>
+            <span class="sub" id="actionSub" style="margin-left:auto">3 action types</span>
+          </div>
+          <div class="card-b">
+            <div class="tabs" id="actTabs" role="tablist">
+              <span class="ind" id="actInd"></span>
+              <button role="tab" aria-selected="true" data-act="push">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+                Push Code <span class="kind">git push</span>
+              </button>
+              <button role="tab" aria-selected="false" data-act="file">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M13 3v6h6"/></svg>
+                Edit a File <span class="kind">file write</span>
+              </button>
+              <button role="tab" aria-selected="false" data-act="tool">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a3.5 3.5 0 0 0 4.6 4.6L21 13l-8 8-2-2-6.5-6.5L2 10l1.9-1.9a3.5 3.5 0 0 0 4.6 4.6"/></svg>
+                Run Tool <span class="kind">exec</span>
+              </button>
+            </div>
+
+            <div class="panels">
+              <!-- PUSH -->
+              <div class="panel on" data-panel="push">
+                <div class="grid two">
+                  <div class="field">
+                    <label for="f-repo">Repository</label>
+                    <input class="inp" id="f-repo" value="api-service" data-key="repo" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label for="f-branch">Branch</label>
+                    <input class="inp mono" id="f-branch" value="release" data-key="branch" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label for="f-remote">Remote target</label>
+                    <select class="inp" id="f-remote" data-key="remote">
+                      <option>office-server</option>
+                      <option>origin</option>
+                      <option>backup-nas</option>
+                      <option>partner-mirror</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="f-fp">Exact change fingerprint</label>
+                    <div class="suffixed">
+                      <input class="inp mono" id="f-fp" value="a91f4c7be20d5531" data-key="fp" spellcheck="false" />
+                      <button class="suffix" id="reFp" title="Re-derive from staged diff">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>
+                        derive
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p class="hint" style="font-size:11px;color:var(--dim2);margin-top:12px;display:flex;gap:6px;align-items:center">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><circle cx="12" cy="16" r=".6" fill="currentColor"/></svg>
+                  The fingerprint is the sealed diff hash — if the commit changes by one byte, the pass refuses to fire.
+                </p>
+              </div>
+
+              <!-- FILE -->
+              <div class="panel" data-panel="file">
+                <div class="grid two">
+                  <div class="field">
+                    <label for="f-folder">Project folder</label>
+                    <input class="inp mono" id="f-folder" value="~/projects/atlas" data-key="folder" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label for="f-path">File path</label>
+                    <input class="inp mono" id="f-path" value="src/config/env.ts" data-key="path" spellcheck="false" />
+                  </div>
+                  <div class="field" style="grid-column:1/-1">
+                    <label for="f-cfp">Exact file-content fingerprint</label>
+                    <div class="suffixed">
+                      <input class="inp mono" id="f-cfp" value="c07e35b91a4f8d62" data-key="cfp" spellcheck="false" />
+                      <button class="suffix" id="reCfp" title="Re-hash the proposed file body">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>
+                        hash
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p class="hint" style="font-size:11px;color:var(--dim2);margin-top:12px;display:flex;gap:6px;align-items:center">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M3 12h18"/></svg>
+                  Writes to any other path — or any other content hash — are rejected before touching disk.
+                </p>
+              </div>
+
+              <!-- TOOL -->
+              <div class="panel" data-panel="tool">
+                <div class="grid two">
+                  <div class="field">
+                    <label for="f-tool">Tool name</label>
+                    <input class="inp mono" id="f-tool" value="deploy" data-key="tool" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label for="f-args">Arguments summary</label>
+                    <input class="inp mono" id="f-args" value="--env staging --dry-run=false" data-key="args" spellcheck="false" />
+                  </div>
+                </div>
+                <div class="field" style="margin-top:14px">
+                  <label>Verified tool badge</label>
+                  <div class="toolbadge" id="toolBadge" data-bad="0" role="button" tabindex="0" title="Click to simulate a tampered tool build">
+                    <span class="shield" id="tbShield">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 19 5.6v5.3c0 4-2.8 7-7 8.1-4.2-1.1-7-4.1-7-8.1V5.6L12 3Z"/><path d="m9 11.6 2.1 2.1L15.2 9.6"/></svg>
+                    </span>
+                    <span>
+                      <span class="lbl" id="tbLbl">Verified publisher · shasum 9f2c…e41b</span>
+                      <span class="meta" id="tbMeta">Signed build, matches allowlisted tool manifest</span>
+                    </span>
+                    <span class="flip" id="tbFlip">tap to tamper</span>
+                  </div>
+                </div>
+                <p class="hint" style="font-size:11px;color:var(--dim2);margin-top:12px;display:flex;gap:6px;align-items:center">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h13"/></svg>
+                  If the binary's hash drifts from the badge, the run is blocked and the attempt is logged in red.
+                </p>
+              </div>
+            </div>
+
+            <!-- EXACT MATCH CODE -->
+            <div class="emc">
+              <span class="lockie">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/></svg>
+              </span>
+              <span>
+                <span class="lab">Exact Match Code</span>
+                <span class="code mono" id="emcCode"><span class="seg">7F3A</span>·<span class="seg">92CD</span>·<span class="seg">4B1E</span></span>
+              </span>
+              <button class="copy" id="emcCopy">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M15 5.4A2.4 2.4 0 0 0 12.6 3H6.4A2.4 2.4 0 0 0 4 5.4v6.2A2.4 2.4 0 0 0 6.4 14"/></svg>
+                Copy
+              </button>
+            </div>
+
+            <!-- ISSUE -->
+            <button class="issue" id="issueBtn">
+              <span class="layer prep"></span><span class="layer one"></span><span class="glowpulse"></span>
+              <span class="txt">
+                <span class="t" id="issueT">Issue Prepare Pass
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M12.5 5.5 19 12l-6.5 6.5"/></svg>
+                </span>
+                <span class="s" id="issueS">Reusable · read + check only · no permanent change</span>
+              </span>
+              <span class="kbd">⌘/Ctrl ↵</span>
+              <span class="arrow">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M12.5 5.5 19 12l-6.5 6.5"/></svg>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---------- right column ---------- -->
+      <div style="display:grid;gap:16px">
+        <div class="card stricter" style="--i:3" data-spot>
+          <div class="card-h">
+            <span class="lico">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v6h6"/><path d="M4.6 11A8 8 0 1 1 12 20"/></svg>
+            </span>
+            <h3>Hand off a stricter pass</h3>
+          </div>
+          <div class="card-b" style="padding:16px">
+            <p style="margin:0 0 4px;font-size:11.5px;color:var(--dim2);line-height:1.5">
+              Give this pass to a helper tool — but only a <b style="color:#c9ccdd">narrower</b> version of it.
+            </p>
+
+            <div class="swrow">
+              <div>
+                <div class="t">Read-Only</div>
+                <div class="d">Blocks every write, push and exec surface.</div>
+              </div>
+              <button class="sw" id="roSw" role="switch" aria-checked="false" aria-label="Read only"><i></i></button>
+            </div>
+
+            <div class="field" style="margin-top:14px">
+              <label for="f-timer">Shorter timer</label>
+              <div class="suffixed" style="max-width:190px">
+                <input class="inp mono" id="f-timer" type="number" min="1" max="120" value="5" />
+                <span class="suffix" style="cursor:default;pointer-events:none">minutes</span>
+              </div>
+              <div class="chips" id="timerChips">
+                <button class="chip" data-min="1">1m</button>
+                <button class="chip" data-min="5" aria-pressed="true">5m</button>
+                <button class="chip" data-min="15">15m</button>
+                <button class="chip" data-min="60">60m</button>
+              </div>
+            </div>
+
+            <div class="field" style="margin-top:14px">
+              <label for="f-scope">Allowed scope</label>
+              <input class="inp mono" id="f-scope" value="repo:api-service/read" spellcheck="false" />
+            </div>
+
+            <div class="handoff">
+              <div class="hh">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M12.5 5.5 19 12l-6.5 6.5"/></svg>
+                Helper receives
+              </div>
+              <div class="body">
+                <span class="av">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 13h.01M15 13h.01"/></svg>
+                </span>
+                <span>
+                  <span class="who" id="hoWho">deploy → sandbox</span>
+                  <span class="wsub" id="hoSub">derived pass · inherits mode</span>
+                </span>
+                <span class="timer" id="hoTimer">05:00</span>
+              </div>
+              <div class="caps">
+                <span class="cap ok" id="capRO">read-only</span>
+                <span class="cap acc" id="capScope">repo:api-service/read</span>
+                <span class="cap no">write</span>
+                <span class="cap no">push</span>
+                <span class="cap no">escalate</span>
+              </div>
+            </div>
+
+            <div class="notice">
+              <span class="ni">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 21 19H3L12 3.2Z"/><path d="M12 9.6v4.2"/><circle cx="12" cy="16.7" r=".7" fill="currentColor"/></svg>
+              </span>
+              <span>A helper tool can only get <b>fewer permissions</b> — it can never upgrade a Prepare pass into a One-Time Action pass.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="--i:4" data-spot>
+          <div class="card-b" style="padding:16px">
+            <div style="display:flex;align-items:center;gap:9px;margin-bottom:12px">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#e2ffb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
+              <span style="font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--dim2)">Sealed summary</span>
+            </div>
+            <div class="qrmeta" style="margin-top:0">
+              <div class="r"><span class="k">Mode</span><span class="v" id="ssMode">prepare · reusable</span></div>
+              <div class="r"><span class="k">Action</span><span class="v" id="ssAct">git push</span></div>
+              <div class="r"><span class="k">Target</span><span class="v" id="ssTarget">api-service → office-server</span></div>
+              <div class="r"><span class="k">Timer</span><span class="v" id="ssTimer">15:00</span></div>
+              <div class="r"><span class="k">Scope</span><span class="v" id="ssScope">repo:api-service/write</span></div>
+              <div class="r"><span class="k">Match code</span><span class="v" id="ssCode">7F3A·92CD·4B1E</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="--i:5" data-spot>
+          <div class="card-b" style="padding:16px">
+            <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#e2ffb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 1.8"/></svg>
+              <span style="font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--dim2)">How a pass dies</span>
+            </div>
+            <ol class="life">
+              <li>
+                <span class="ldot"></span>
+                <span><b>Issued</b> — the clock starts. Nothing has happened yet.</span>
+              </li>
+              <li>
+                <span class="ldot warm"></span>
+                <span><b>Used once</b> — Prepare lives on; One-Time burns the instant it fires.</span>
+              </li>
+              <li>
+                <span class="ldot dead"></span>
+                <span><b>Expired / Revoked</b> — the match code is dead, even if copied.</span>
+              </li>
+              <li>
+                <span class="ldot"></span>
+                <span><b>Handed off</b> — helper passes can only be narrower, never wider.</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= VIEW: PASSES ================= -->
+  <section class="view" id="view-passes" role="tabpanel">
+    <div class="pagehead" style="--i:0">
+      <div>
+        <h2>Active passes and countdowns</h2>
+        <p>Each issued pass shows its remaining TTL, mode, and revocation state.</p>
+      </div>
+      <div class="right">
+        <button class="qa brand" id="newPass">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          New pass
+        </button>
+        <button class="qa" id="clearPasses">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
+          Clear dead passes
+        </button>
+      </div>
+    </div>
+
+    <div class="stats" style="--i:1">
+      <div class="stat"><div class="k">Active passes</div><div class="v" id="stActive">0</div></div>
+      <div class="stat"><div class="k">One-time left</div><div class="v" id="stOne">0 <small>unused</small></div></div>
+      <div class="stat"><div class="k">Next to expire</div><div class="v mono" id="stNext" style="font-size:20px">—</div></div>
+      <div class="stat"><div class="k">Burned &amp; revoked</div><div class="v" id="stDead">0</div></div>
+    </div>
+
+    <div class="board" id="board" style="--i:2"></div>
+  </section>
+
+  <!-- ================= VIEW: LOG ================= -->
+  <section class="view" id="view-log" role="tabpanel">
+    <div class="pagehead" style="--i:0">
+      <div>
+        <h2>Signed activity receipts</h2>
+        <p>Issued passes, attenuations, and revocations linked in an offline-verifiable Merkle-DAG log.</p>
+      </div>
+      <div class="right">
+        <button class="qa" id="exportAll">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg>
+          Download receipt
+        </button>
+      </div>
+    </div>
+    <div class="log" id="logList" style="--i:1"></div>
+  </section>
+</div>
+  </div>
+  <nav class="nav" id="appNav" aria-label="Console">
+    <span class="nav-ind" id="appNavInd"></span>
+    <button role="tab" aria-selected="true" data-view="approve">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="3.4"/></svg>
+      Approve Access
+    </button>
+    <button role="tab" aria-selected="false" data-view="passes">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M7 9.5h5M7 14h3"/><circle cx="16.5" cy="12" r="2.2"/></svg>
+      Live Passes <span class="count" id="passCount">0</span>
+    </button>
+    <button role="tab" aria-selected="false" data-view="log">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h13"/></svg>
+      Activity Log
+    </button>
+  </nav>
+</section>
+
+<div class="scrim" id="qrScrim">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Pass QR">
+    <div class="mh">
+      <span class="lico" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(198,249,78,.16);border:1px solid rgba(198,249,78,.35);color:#eefcd2">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><path d="M14 14h3v3h-3zM20 20h1M18 21h.01"/></svg>
+      </span>
+      <h3 id="qrTitle">deploy → office-server</h3>
+      <button class="close" id="qrClose" aria-label="Close">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="msub" id="qrSub">Scan from the helper machine to hand over this pass.</div>
+    <div class="qrwrap" id="qrHost"></div>
+    <div class="qrmeta" id="qrMeta"></div>
+    <div class="mfoot">
+      <button class="ghost" id="qrDl">Download pass</button>
+      <button class="primary" id="qrCopy" style="flex:1.2">Copy match code</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
