@@ -1,0 +1,46 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: cargo
+    directory: /core
+    schedule:
+      interval: weekly
+    groups:
+      cargo-core:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: cargo
+    directory: /core-wasm
+    schedule:
+      interval: weekly
+    groups:
+      cargo-wasm:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: cargo
+    directory: /agentd
+    schedule:
+      interval: weekly
+    groups:
+      cargo-agentd:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -5,9 +5,11 @@
 [Detailed description of the changes made]
 
 ## Testing
-- [ ] I have run `npm run verify` and it passes
-- [ ] I have added or updated tests as needed
-- [ ] Manual testing performed
+- [ ] `npm run verify` passes
+- [ ] If touching `core/` or `agentd/`: `cargo test` and `cargo clippy --all-targets -- -D warnings` pass
+- [ ] If touching `src/ratchet/*.js`: synced to `public/ratchet/`
+- [ ] Tests added or updated where needed
+- [ ] No secrets, build outputs, or local tool files staged
 
 ## Impact
 - Security: [Minimal/None/Improves]

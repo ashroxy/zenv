@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability (Private)
+    url: https://github.com/ashroxy/zenv/blob/main/SECURITY.md
+    about: Please report security or cryptographic vulnerabilities privately instead of opening a public issue.
+  - name: Live Web App
+    url: https://ashroxy.github.io/zenv/
+    about: Try the offline-first ZenV web app and access console.
