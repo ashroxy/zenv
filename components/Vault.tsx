@@ -20,6 +20,7 @@ interface VaultProps {
 const REVEAL_TIMEOUT_MS = 30_000;
 
 const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterKey, setMasterKey, userProfile }) => {
+  const searchInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [quickKey, setQuickKey] = useState('');
   const [showQuickKey, setShowQuickKey] = useState(false);
@@ -61,6 +62,19 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
 
   // Cancel pending timers on unmount and whenever the vault is torn down.
   useEffect(() => cancelAll, [cancelAll]);
+
+  useEffect(() => {
+    const focusSearch = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+
+      event.preventDefault();
+      searchInput.current?.focus();
+    };
+
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
 
   const trimmedSearch = search.trim().toLowerCase();
   const filtered = recipes.filter(r =>
@@ -183,6 +197,8 @@ const Vault: React.FC<VaultProps> = ({ recipes, onAdd, onDelete, onEdit, masterK
             <Search className="text-[var(--text-muted)] mr-2.5 shrink-0" size={16} />
             <input
                 type="text"
+                ref={searchInput}
+                aria-keyshortcuts="Control+K Meta+K"
                 placeholder="Search accounts..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
