@@ -119,7 +119,8 @@ const subtle = (): SubtleCrypto => {
   return globalThis.crypto.subtle;
 };
 
-const randomBytes = (n: number): Uint8Array => globalThis.crypto.getRandomValues(new Uint8Array(n));
+const randomBytes = (n: number): Uint8Array<ArrayBuffer> =>
+  globalThis.crypto.getRandomValues(new Uint8Array(n));
 
 // ---------------------------------------------------------------------------
 // Master key policy
@@ -243,7 +244,7 @@ export interface SaltInput {
  * re-partitioned into a different tuple, which is exactly the property v1
  * lacked (`("ab","c")` vs `("a","bc")`).
  */
-export const buildSalt = ({ serviceName, username, profileId }: SaltInput): Uint8Array => {
+export const buildSalt = ({ serviceName, username, profileId }: SaltInput): Uint8Array<ArrayBuffer> => {
   const fields: readonly string[] = [
     SALT_DOMAIN,
     String(DERIVATION_V2),
@@ -569,7 +570,7 @@ export const toHex = (buffer: ArrayBuffer | Uint8Array): string => {
  * bytes for odd-length input (`"abc"` -> `[0xab, 0x0c]`), and silently zeroed
  * bytes for non-hex input (`parseInt("zz",16)` -> `NaN` -> `0`).
  */
-export const fromHex = (value: unknown, field: string, expectedBytes?: number): Uint8Array => {
+export const fromHex = (value: unknown, field: string, expectedBytes?: number): Uint8Array<ArrayBuffer> => {
   if (typeof value !== 'string') {
     throw new Error(`Backup field "${field}" must be a hex string, received ${typeof value}.`);
   }
@@ -638,7 +639,7 @@ export const encryptExport = async (data: string, passphrase: string): Promise<s
 
 const deriveBackupKey = async (
   passphrase: string,
-  salt: Uint8Array,
+  salt: Uint8Array<ArrayBuffer>,
   iterations: number,
   usage: readonly KeyUsage[],
 ): Promise<CryptoKey> => {
@@ -726,7 +727,7 @@ export const decryptImport = async (ciphertextBundle: string, passphrase: string
  * and each installation stores different content. The confidentiality that
  * matters comes from the master key, not from salt secrecy.
  */
-const AT_REST_SALT = (): Uint8Array => ENC.encode(AT_REST_DOMAIN);
+const AT_REST_SALT = (): Uint8Array<ArrayBuffer> => ENC.encode(AT_REST_DOMAIN);
 
 let cachedDataKey: { key: CryptoKey; fingerprint: string } | null = null;
 

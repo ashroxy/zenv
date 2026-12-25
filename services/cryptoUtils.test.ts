@@ -142,7 +142,7 @@ describe('determinism and rotation', () => {
     // stage the salt fix actually changes.
     const actualPrf = new Uint8Array(
       await crypto.subtle.deriveBits(
-        { name: 'PBKDF2', salt, iterations: 600_000, hash: 'SHA-512' },
+        { name: 'PBKDF2', salt: new Uint8Array(salt), iterations: 600_000, hash: 'SHA-512' },
         await crypto.subtle.importKey('raw', new TextEncoder().encode(base.masterKey), 'PBKDF2', false, ['deriveBits']),
         512,
       ),
