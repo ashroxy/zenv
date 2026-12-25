@@ -1,0 +1,61 @@
+name: Star Reminder
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+  metadata: read
+
+jobs:
+  remind:
+    name: Check Star Status
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Remind contributor to star if not yet starred
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const author = pr.user.login;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const marker = '<!-- zenv-star-reminder -->';
+
+            const stargazers = await github.paginate(
+              github.rest.activity.listStargazersForRepo,
+              { owner, repo, per_page: 100 },
+            );
+            const hasStarred = stargazers.some(
+              (u) => u && u.login && u.login.toLowerCase() === author.toLowerCase(),
+            );
+            if (hasStarred) {
+              console.log(`@${author} has already starred ${owner}/${repo}.`);
+              return;
+            }
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number: pr.number,
+            });
+            if (comments.some((c) => c.body && c.body.includes(marker))) {
+              return;
+            }
+
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: pr.number,
+              body: [
+                marker,
+                `Thanks for contributing, @${author}!`,
+                '',
+                `If you enjoy working on ZenV, consider starring [${owner}/${repo}](https://github.com/${owner}/${repo}) so more developers can discover the project.`,
+              ].join('\n'),
+            });
