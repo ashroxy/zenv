@@ -8,7 +8,7 @@ description = "Cryptographic identity tree, policy capsules, and signed delta-CR
 [dependencies]
 argon2 = { version = "0.5", features = ["zeroize"] }
 bech32 = "0.11"
-base64 = "0.22"
+base64 = "0.23"
 blake3 = { version = "1", features = ["pure"] }
 chacha20poly1305 = "0.10"
 ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"] }
