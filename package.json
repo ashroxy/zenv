@@ -22,7 +22,7 @@
     "@capacitor/android": "^8.0.2",
     "@capacitor/cli": "^8.0.2",
     "@capacitor/core": "^8.0.2",
-    "@capacitor/filesystem": "^8.1.0",
+    "@capacitor/filesystem": "^9.0.0",
     "@types/qrcode": "^1.5.6",
     "lucide-react": "^0.563.0",
     "qrcode": "^1.5.4",
