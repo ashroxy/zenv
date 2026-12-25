@@ -2,11 +2,10 @@ name: Star Reminder
 
 on:
   pull_request_target:
-    types: [opened]
+    types: [opened, synchronize, reopened]
 
 permissions:
   pull-requests: write
-  metadata: read
 
 jobs:
   remind:
@@ -17,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Remind contributor to star if not yet starred
+      - name: Check repository star status
         uses: actions/github-script@v9
         with:
           script: |
@@ -44,18 +43,18 @@ jobs:
               repo,
               issue_number: pr.number,
             });
-            if (comments.some((c) => c.body && c.body.includes(marker))) {
-              return;
+            if (!comments.some((c) => c.body && c.body.includes(marker))) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pr.number,
+                body: [
+                  marker,
+                  `Thanks for contributing, @${author}!`,
+                  '',
+                  `Before this PR can be merged, please star [${owner}/${repo}](https://github.com/${owner}/${repo}) and re-run or push an update to re-check.`,
+                ].join('\n'),
+              });
             }
 
-            await github.rest.issues.createComment({
-              owner,
-              repo,
-              issue_number: pr.number,
-              body: [
-                marker,
-                `Thanks for contributing, @${author}!`,
-                '',
-                `If you enjoy working on ZenV, consider starring [${owner}/${repo}](https://github.com/${owner}/${repo}) so more developers can discover the project.`,
-              ].join('\n'),
-            });
+            core.setFailed(`@${author} has not starred ${owner}/${repo} yet.`);
