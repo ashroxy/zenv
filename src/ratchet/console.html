@@ -2,12 +2,12 @@
   <div class="con-shell">
     <div class="con-status" style="flex-wrap:wrap;gap:12px">
       <span class="micro">console</span>
-      <span class="helper" style="gap:8px;flex-wrap:wrap">
+      <form id="zenvKeyForm" class="helper" autocomplete="off">
         <span class="orb" id="zenvKeyOrb"></span>
-        <input id="zenvKeyInput" type="password" placeholder="Master key (Argon2id)…" aria-label="Master key for Argon2id signing" style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--fg,#f4f3ec);font-family:var(--mono,monospace);font-size:11px;width:190px;outline:none" />
-        <button id="zenvKeyBtn" type="button" class="btn" style="padding:4px 11px;font-size:11px;border-radius:999px">Unlock</button>
+        <input id="zenvKeyInput" autocomplete="off" type="password" placeholder="Master key (Argon2id)…" aria-label="Master key for Argon2id signing" />
+        <button id="zenvKeyBtn" type="submit" class="btn">Unlock</button>
         <span class="pill-live" id="zenvKeyState"><span class="dot-live"></span>Locked</span>
-      </span>
+      </form>
     </div>
 
 <section class="view on" id="view-approve" role="tabpanel">
