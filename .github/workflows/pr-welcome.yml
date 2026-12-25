@@ -55,13 +55,19 @@ jobs:
                   'If you plan to work on it, check [CONTRIBUTING.md](https://github.com/ashroxy/zenv/blob/main/CONTRIBUTING.md) for local setup and checks.',
                 ];
 
+            const swocNote = [
+              'For **Social Winter of Code (SWoC)** participants: you are welcome to start working and open your pull request early, and PRs will be merged once the official coding period begins (**1 January 2027**) so your work counts toward your score.',
+              '',
+              'Before then, please make sure your pull request is ready and verified — and if you find ZenV useful, consider giving the repository a star.',
+            ];
+
             const body = [
               marker,
               greeting,
               '',
               ...details,
               '',
-              'If you find ZenV useful, giving the repository a star helps other developers discover it.',
+              ...swocNote,
             ].join('\n');
 
             await github.rest.issues.createComment({
