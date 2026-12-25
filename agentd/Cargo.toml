@@ -11,4 +11,4 @@ hex = "0.4"
 serde_json = "1"
 
 [dev-dependencies]
-ed25519-dalek = "2"
+ed25519-dalek = "3"
