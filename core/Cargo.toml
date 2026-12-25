@@ -6,7 +6,7 @@ license = "AGPL-3.0-or-later"
 description = "Cryptographic identity tree, policy capsules, and signed delta-CRDT log for ZenV"
 
 [dependencies]
-argon2 = { version = "0.5", features = ["zeroize"] }
+argon2 = { version = "0.6", features = ["zeroize"] }
 bech32 = "0.11"
 base64 = "0.23"
 blake3 = { version = "1", features = ["pure"] }
