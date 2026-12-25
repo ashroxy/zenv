@@ -76,6 +76,10 @@ npm run test
 
 # Run full verification suite
 npm run verify
+
+# Opt-in Playwright Console E2E smoke test (kept outside default Android/F-Droid deps)
+npm install --no-save playwright && npx playwright install chromium
+npm run build && npm run test:e2e
 ```
 
 ### Adding New Tests

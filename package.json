@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "node scripts/e2e-console-smoke.mjs",
     "verify:no-secrets": "node scripts/assert-no-bundled-secrets.mjs",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run verify:no-secrets && npm run verify:no-remote-assets && npm run verify:android-manifests",
     "verify:no-remote-assets": "node scripts/assert-no-remote-assets.mjs",

@@ -114,6 +114,13 @@ npm install
 npm run verify      # typecheck + eslint + 77 vitest tests + production build + security checks
 ```
 
+#### Opt-in Playwright E2E Smoke Test
+Playwright is kept out of `package.json` dependencies so Android and F-Droid builds never pull browser binaries. To run the Console smoke test against `vite preview` (desktop `1440x900` and mobile `390x844`):
+```bash
+npm install --no-save playwright && npx playwright install chromium
+npm run build && npm run test:e2e
+```
+
 ### Rust Core (`zenv-core`)
 ```bash
 cd core
