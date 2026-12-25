@@ -1,0 +1,72 @@
+name: Welcome Bot
+
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  welcome:
+    name: Welcome Contributor
+    if: >-
+      (github.event_name == 'issues' && github.event.issue.user.type != 'Bot' && github.event.issue.user.login != github.repository_owner) ||
+      (github.event_name == 'pull_request_target' && github.event.pull_request.user.type != 'Bot' && github.event.pull_request.user.login != github.repository_owner)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Post tailored welcome comment
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const isPr = context.eventName === 'pull_request_target';
+            const item = isPr ? context.payload.pull_request : context.payload.issue;
+            const author = item.user.login;
+            const assoc = item.author_association || 'NONE';
+            const isFirstTime = ['FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER', 'NONE'].includes(assoc);
+            const marker = '<!-- zenv-welcome-bot -->';
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: item.number,
+            });
+            if (comments.some((c) => c.body && c.body.includes(marker))) {
+              return;
+            }
+
+            const greeting = isFirstTime
+              ? `Welcome to ZenV, @${author}! Thanks for your first ${isPr ? 'pull request' : 'issue'}.`
+              : `Welcome back, @${author}! Thanks for opening this ${isPr ? 'pull request' : 'issue'}.`;
+
+            const details = isPr
+              ? [
+                  'Before review, please make sure:',
+                  '- `npm run verify` passes locally',
+                  '- If you touched `core/` or `agentd/`, `cargo test` and `cargo clippy --all-targets -- -D warnings` pass',
+                  '- No secrets, build outputs, or local tool files are included',
+                ]
+              : [
+                  'A maintainer will review this shortly.',
+                  'If you plan to work on it, check [CONTRIBUTING.md](https://github.com/ashroxy/zenv/blob/main/CONTRIBUTING.md) for local setup and checks.',
+                ];
+
+            const body = [
+              marker,
+              greeting,
+              '',
+              ...details,
+              '',
+              'If you find ZenV useful, giving the repository a star helps other developers discover it.',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: item.number,
+              body,
+            });
