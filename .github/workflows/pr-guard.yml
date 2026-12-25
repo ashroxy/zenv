@@ -1,0 +1,245 @@
+name: PR Guard & Readiness Score
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  guard:
+    name: PR Guard & Score
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check rate limit, hygiene, and score PR
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const prNumber = pr.number;
+            const author = pr.user.login;
+            const marker = '<!-- zenv-pr-guard -->';
+            const DAILY_LIMIT = 5;
+
+            if (context.payload.action === 'opened') {
+              const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+                .toISOString()
+                .replace(/\.\d{3}Z$/, 'Z');
+              let recentCount = 0;
+              try {
+                const { data } = await github.rest.search.issuesAndPullRequests({
+                  q: `repo:${owner}/${repo} is:pr author:${author} created:>=${since}`,
+                });
+                recentCount = data.total_count;
+              } catch {
+                const { data: pulls } = await github.rest.pulls.list({
+                  owner,
+                  repo,
+                  state: 'all',
+                  per_page: 100,
+                });
+                const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+                recentCount = pulls.filter(
+                  (p) => p.user.login === author && new Date(p.created_at).getTime() >= cutoff,
+                ).length;
+              }
+
+              if (recentCount > DAILY_LIMIT) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: prNumber,
+                  body: [
+                    marker,
+                    `Hi @${author}, you have opened ${recentCount} pull requests in the last 24 hours (limit: ${DAILY_LIMIT}/day).`,
+                    '',
+                    'This PR has been closed automatically to keep review queues manageable. Please focus on your existing open PRs and reopen tomorrow if needed.',
+                  ].join('\n'),
+                });
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: prNumber,
+                  labels: ['rate-limited'],
+                }).catch(() => {});
+                await github.rest.pulls.update({
+                  owner,
+                  repo,
+                  pull_number: prNumber,
+                  state: 'closed',
+                });
+                return;
+              }
+            }
+
+            const { data: files } = await github.rest.pulls.listFiles({
+              owner,
+              repo,
+              pull_number: prNumber,
+              per_page: 100,
+            });
+
+            const totalChanges = files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
+            const names = files.map((f) => f.filename);
+
+            if (files.length === 0 || totalChanges === 0) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: prNumber,
+                body: [
+                  marker,
+                  `Hi @${author}, this pull request has no code or content changes (0 lines changed), so it has been closed automatically.`,
+                  '',
+                  'Feel free to open a new PR once your changes are committed.',
+                ].join('\n'),
+              });
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: prNumber,
+                labels: ['invalid'],
+              }).catch(() => {});
+              await github.rest.pulls.update({
+                owner,
+                repo,
+                pull_number: prNumber,
+                state: 'closed',
+              });
+              return;
+            }
+
+            const forbiddenPatterns = [
+              /(^|\/)\.env($|\.)/,
+              /\.(jks|keystore|pem|key|zip|tar|gz|tgz|7z)$/i,
+              /(^|\/)signing\.properties$/,
+              /(^|\/)(\.claude|\.agents|\.gemini|\.stitch|\.planning|demo-video|node_modules)(\/|$)/,
+            ];
+            const badFiles = names.filter((n) => forbiddenPatterns.some((re) => re.test(n)));
+
+            const ratchetPairs = [
+              ['src/ratchet/consoleApp.js', 'public/ratchet/consoleApp.js'],
+              ['src/ratchet/landing.js', 'public/ratchet/landing.js'],
+            ];
+            const unsyncedRatchet = ratchetPairs.filter(([src, pub]) => {
+              const hasSrc = names.includes(src);
+              const hasPub = names.includes(pub);
+              return hasSrc !== hasPub;
+            });
+
+            const sensitivePatterns = [
+              /^core\/src\//,
+              /^agentd\/src\//,
+              /^android\/app\/src\//,
+              /^vite\.config\.ts$/,
+              /^scripts\/assert-/,
+              /^\.github\/workflows\//,
+            ];
+            const sensitiveFiles = names.filter((n) => sensitivePatterns.some((re) => re.test(n)));
+
+            const bodyText = (pr.body || '').trim();
+            const hasDescription = bodyText.length >= 20;
+            const linksIssue = /(closes|fixes|resolves)\s+#\d+/i.test(bodyText);
+            const sizeOk = totalChanges <= 400;
+
+            let score = 0;
+            const checks = [];
+            const actionItems = [];
+
+            if (badFiles.length === 0) {
+              score += 25;
+              checks.push(['Hygiene & secret paths', 'Pass (25/25)', 'No forbidden or tool files']);
+            } else {
+              checks.push(['Hygiene & secret paths', 'Fail (0/25)', badFiles.slice(0, 5).map((f) => `\`${f}\``).join(', ')]);
+              actionItems.push(`Remove forbidden/local files: ${badFiles.slice(0, 5).map((f) => `\`${f}\``).join(', ')}`);
+            }
+
+            if (hasDescription) {
+              score += 15;
+              checks.push(['PR description', 'Pass (15/15)', linksIssue ? 'Clear description with linked issue' : 'Description provided (tip: add `Closes #N` if applicable)']);
+            } else {
+              checks.push(['PR description', 'Needs info (0/15)', 'Too short or empty']);
+              actionItems.push('Add a short description explaining what changed and how you tested it.');
+            }
+
+            if (unsyncedRatchet.length === 0) {
+              score += 20;
+              checks.push(['Ratchet asset sync', 'Pass (20/20)', 'In sync']);
+            } else {
+              const pairText = unsyncedRatchet.map(([s, p]) => `\`${s}\` <-> \`${p}\``).join(', ');
+              checks.push(['Ratchet asset sync', 'Fail (0/20)', pairText]);
+              actionItems.push(`Sync matching script pair: ${pairText}`);
+            }
+
+            if (sizeOk) {
+              score += 15;
+              checks.push(['Diff size', 'Pass (15/15)', `${totalChanges} changed lines across ${files.length} file(s)`]);
+            } else {
+              checks.push(['Diff size', 'Large (0/15)', `${totalChanges} changed lines (> 400)`]);
+              actionItems.push('Large diff detected; maintainer will review more closely (splitting into smaller PRs helps).');
+            }
+
+            if (sensitiveFiles.length === 0) {
+              score += 25;
+              checks.push(['Security-sensitive paths', 'Clear (25/25)', 'No core/agentd/android/CI files touched']);
+            } else {
+              checks.push(['Security-sensitive paths', 'Manual review (0/25)', sensitiveFiles.slice(0, 5).map((f) => `\`${f}\``).join(', ')]);
+            }
+
+            let verdict;
+            if (badFiles.length > 0 || unsyncedRatchet.length > 0 || !hasDescription) {
+              verdict = `ACTION NEEDED — ${score}/100`;
+            } else if (sensitiveFiles.length > 0 || !sizeOk) {
+              verdict = `MANUAL SECURITY REVIEW — ${score}/100`;
+            } else {
+              verdict = `READY FOR QUICK REVIEW — ${score}/100`;
+            }
+
+            const lines = [
+              marker,
+              `### PR Readiness: ${verdict}`,
+              '',
+              '| Check | Status | Details |',
+              '| :--- | :--- | :--- |',
+              ...checks.map(([name, status, details]) => `| ${name} | ${status} | ${details} |`),
+            ];
+
+            if (actionItems.length > 0) {
+              lines.push('', '**Requested updates:**', ...actionItems.map((i) => `- ${i}`));
+            } else if (sensitiveFiles.length > 0) {
+              lines.push('', 'Touches security-critical or CI paths; waiting for maintainer review after CI passes.');
+            } else {
+              lines.push('', 'All automated hygiene checks passed. Waiting for CI green check and final maintainer merge.');
+            }
+
+            const report = lines.join('\n');
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number: prNumber,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body: report,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: prNumber,
+                body: report,
+              });
+            }
