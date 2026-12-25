@@ -1,0 +1,31 @@
+rust:
+  - changed-files:
+      - any-glob-to-any-file: ['core/**', 'core-wasm/**', 'core-jni/**']
+
+agentd:
+  - changed-files:
+      - any-glob-to-any-file: ['agentd/**']
+
+android:
+  - changed-files:
+      - any-glob-to-any-file: ['android/**']
+
+web:
+  - changed-files:
+      - any-glob-to-any-file: ['components/**', 'services/**', 'hooks/**', 'src/**', 'public/**', 'App.tsx', 'index.*']
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**']
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ['**/*.md']
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file: ['package.json', 'package-lock.json', '**/Cargo.toml', '**/Cargo.lock']
+
+security:
+  - changed-files:
+      - any-glob-to-any-file: ['SECURITY.md', 'scripts/assert-*.mjs', 'core/src/**']

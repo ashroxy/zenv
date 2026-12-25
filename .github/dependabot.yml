@@ -4,26 +4,41 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
       npm-minor-and-patch:
         update-types:
           - minor
           - patch
+    ignore:
+      - dependency-name: vite
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: cargo
     directory: /core
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
       cargo-core:
         update-types:
           - minor
           - patch
+    ignore:
+      - dependency-name: argon2
+        update-types: ['version-update:semver-major']
+      - dependency-name: hkdf
+        update-types: ['version-update:semver-major']
+      - dependency-name: hmac
+        update-types: ['version-update:semver-major']
+      - dependency-name: sha1
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: cargo
     directory: /core-wasm
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
     groups:
       cargo-wasm:
         update-types:
@@ -34,13 +49,22 @@ updates:
     directory: /agentd
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
     groups:
       cargo-agentd:
         update-types:
           - minor
           - patch
+    ignore:
+      - dependency-name: ed25519-dalek
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - '*'
