@@ -148,8 +148,30 @@ jobs:
 
             const bodyText = (pr.body || '').trim();
             const hasDescription = bodyText.length >= 20;
-            const linksIssue = /(closes|fixes|resolves)\s+#\d+/i.test(bodyText);
+            const linkedMatches = [...bodyText.matchAll(/(?:closes|fixes|resolves)\s+#(\d+)/gi)];
+            const linkedNumbers = [...new Set(linkedMatches.map((m) => Number(m[1])))];
+            const linksIssue = linkedNumbers.length > 0;
             const sizeOk = totalChanges <= 400;
+
+            let competingPrs = [];
+            if (linkedNumbers.length > 0) {
+              const { data: openPrs } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                per_page: 50,
+              });
+              for (const other of openPrs) {
+                if (other.number === prNumber) continue;
+                const otherBody = other.body || '';
+                const overlap = linkedNumbers.filter((n) =>
+                  new RegExp(`(?:closes|fixes|resolves)\\s+#${n}\\b`, 'i').test(otherBody),
+                );
+                if (overlap.length > 0) {
+                  competingPrs.push(`#${other.number} (also references ${overlap.map((n) => `#${n}`).join(', ')})`);
+                }
+              }
+            }
 
             let score = 0;
             const checks = [];
@@ -195,11 +217,18 @@ jobs:
               checks.push(['Security-sensitive paths', 'Manual review (0/25)', sensitiveFiles.slice(0, 5).map((f) => `\`${f}\``).join(', ')]);
             }
 
+            if (competingPrs.length > 0) {
+              checks.push(['Duplicate PR check', 'Possible overlap', competingPrs.join('; ')]);
+              actionItems.push(`Coordinate with existing open PR(s) referencing the same issue: ${competingPrs.join('; ')}`);
+            } else if (linksIssue) {
+              checks.push(['Duplicate PR check', 'Unique', `Links ${linkedNumbers.map((n) => `#${n}`).join(', ')}`]);
+            }
+
             let verdict;
             if (badFiles.length > 0 || unsyncedRatchet.length > 0 || !hasDescription) {
               verdict = `ACTION NEEDED — ${score}/100`;
-            } else if (sensitiveFiles.length > 0 || !sizeOk) {
-              verdict = `MANUAL SECURITY REVIEW — ${score}/100`;
+            } else if (sensitiveFiles.length > 0 || !sizeOk || competingPrs.length > 0) {
+              verdict = `MANUAL REVIEW — ${score}/100`;
             } else {
               verdict = `READY FOR QUICK REVIEW — ${score}/100`;
             }

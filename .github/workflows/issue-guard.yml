@@ -1,0 +1,168 @@
+name: Issue Guard
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  duplicate-check:
+    name: Check Duplicate Issue
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.issue.user.type != 'Bot' &&
+      github.event.issue.user.login != github.repository_owner
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Detect similar open issues
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const marker = '<!-- zenv-issue-duplicate -->';
+
+            const stop = new Set([
+              'the', 'a', 'an', 'and', 'or', 'for', 'to', 'in', 'on', 'of', 'with',
+              'add', 'fix', 'bug', 'feature', 'issue', 'update', 'feat', 'ui', 'docs',
+              'chore', 'refactor', 'test', 'build', 'ci', 'this', 'that', 'is', 'be',
+            ]);
+            const tokenize = (text) => {
+              const cleaned = (text || '')
+                .toLowerCase()
+                .replace(/\[[^\]]*\]/g, ' ')
+                .replace(/[^a-z0-9\s]+/g, ' ')
+                .trim();
+              const words = cleaned.split(/\s+/).filter((w) => w.length >= 2 && !stop.has(w));
+              return new Set(words);
+            };
+            const normalize = (text) =>
+              (text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+            const targetNorm = normalize(issue.title);
+            const targetTokens = tokenize(issue.title);
+            if (!targetNorm) return;
+
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            const matches = [];
+            for (const other of openIssues) {
+              if (other.pull_request || other.number === issue.number) continue;
+              const otherNorm = normalize(other.title);
+              if (!otherNorm) continue;
+
+              if (otherNorm === targetNorm) {
+                matches.push({ number: other.number, title: other.title, score: 1 });
+                continue;
+              }
+              if (targetTokens.size === 0) continue;
+              const otherTokens = tokenize(other.title);
+              if (otherTokens.size === 0) continue;
+
+              let overlap = 0;
+              for (const t of targetTokens) {
+                if (otherTokens.has(t)) overlap++;
+              }
+              const union = targetTokens.size + otherTokens.size - overlap;
+              const jaccard = union > 0 ? overlap / union : 0;
+              if (jaccard >= 0.55) {
+                matches.push({ number: other.number, title: other.title, score: jaccard });
+              }
+            }
+
+            if (matches.length === 0) return;
+
+            matches.sort((a, b) => b.score - a.score);
+            const top = matches.slice(0, 3);
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number: issue.number,
+            });
+            if (comments.some((c) => c.body && c.body.includes(marker))) return;
+
+            await github.rest.issues.addLabels({
+              owner,
+              repo,
+              issue_number: issue.number,
+              labels: ['duplicate'],
+            }).catch(() => {});
+
+            const listLines = top.map(
+              (m) => `- #${m.number} — ${m.title} (${Math.round(m.score * 100)}% match)`,
+            );
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: issue.number,
+              body: [
+                marker,
+                `Hi @${issue.user.login}, this issue looks similar to existing open issue(s):`,
+                '',
+                ...listLines,
+                '',
+                'Please check those thread(s) first and add your details there if it is the same topic. A maintainer will review and close duplicates if needed.',
+              ].join('\n'),
+            });
+
+  claim-guard:
+    name: Guard Already-Assigned Issues
+    if: >-
+      github.event_name == 'issue_comment' &&
+      github.event.issue.state == 'open' &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.type != 'Bot' &&
+      github.event.comment.user.login != github.repository_owner
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Notify if issue is already assigned
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const commenter = context.payload.comment.user.login;
+            const text = context.payload.comment.body || '';
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const wantsClaim =
+              /\/claim\b|assign\s+(this|me|it)|work\s+on\s+this|take\s+this\s+issue/i.test(text);
+            if (!wantsClaim) return;
+
+            const assignees = (issue.assignees || []).map((a) => a.login);
+            if (assignees.length === 0) return;
+            if (assignees.some((a) => a.toLowerCase() === commenter.toLowerCase())) return;
+
+            const marker = `<!-- zenv-claim-taken-${commenter.toLowerCase()} -->`;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number: issue.number,
+            });
+            if (comments.some((c) => c.body && c.body.includes(marker))) return;
+
+            const assignedList = assignees.map((a) => `@${a}`).join(', ');
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: issue.number,
+              body: [
+                marker,
+                `Hi @${commenter}, this issue is already assigned to ${assignedList}.`,
+                '',
+                `Please pick an unassigned issue instead: [Open unassigned issues](https://github.com/${owner}/${repo}/issues?q=is%3Aopen+is%3Aissue+no%3Aassignee).`,
+              ].join('\n'),
+            });
