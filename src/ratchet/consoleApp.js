@@ -511,7 +511,7 @@ $('#board').addEventListener('click', e=>{
   const p = S.passes.find(x=>x.id===btn.dataset.id);
   if(!p) return;
   const doIt = btn.dataset.do;
-  if(doIt==='qr') openQR(p);
+  if(doIt==='qr') openQR(p, btn);
   if(doIt==='dl') downloadPass(p);
   if(doIt==='copy') copyText(p.code, 'Full pass code copied');
   if(doIt==='revoke') void revokePass(p);
@@ -614,8 +614,10 @@ function qrSvg(seed, n=29, mod=5, mode){
 }
 
 let qrPass = null;
-function openQR(p){
+let qrTrigger = null;
+function openQR(p, triggerEl){
   qrPass = p;
+  qrTrigger = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   $('#qrTitle').textContent = p.label;
   $('#qrSub').textContent = p.mode==='oneshot'
     ? 'Scan from the helper machine. This pass burns on first use.'
@@ -631,12 +633,56 @@ function openQR(p){
     <div class="r"><span class="k">Match code</span><span class="v">${escHtml(p.short)}</span></div>
     <div class="r"><span class="k">Time left</span><span class="v">${p.status==='active'?fmt(p.expiresAt-Date.now()):'00:00'}</span></div>
     <div class="r"><span class="k">Scope</span><span class="v">${escHtml(p.scope)}</span></div>`;
-  $('#qrScrim').classList.add('open');
+  const scrim = $('#qrScrim');
+  scrim.classList.add('open');
+  scrim.removeAttribute('aria-hidden');
+  $('#qrClose').focus();
 }
-function closeQR(){ $('#qrScrim').classList.remove('open'); }
+function closeQR(){
+  const scrim = $('#qrScrim');
+  if(!scrim.classList.contains('open')) return;
+  scrim.classList.remove('open');
+  scrim.setAttribute('aria-hidden', 'true');
+  if(qrTrigger && qrTrigger.isConnected && typeof qrTrigger.focus === 'function'){
+    qrTrigger.focus();
+  }
+  qrTrigger = null;
+}
 $('#qrClose').addEventListener('click', closeQR);
 $('#qrScrim').addEventListener('click', e=>{ if(e.target.id==='qrScrim') closeQR(); });
-document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeQR(); });
+document.addEventListener('keydown', e=>{
+  const scrim = $('#qrScrim');
+  if(!scrim.classList.contains('open')) return;
+  if(e.key==='Escape'){
+    e.preventDefault();
+    closeQR();
+    return;
+  }
+  if(e.key==='Tab'){
+    const modal = scrim.querySelector('.modal');
+    if(!modal) return;
+    const focusables = Array.from(modal.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter(el => !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true');
+    if(focusables.length === 0){
+      e.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if(e.shiftKey){
+      if(document.activeElement === first || !modal.contains(document.activeElement)){
+        e.preventDefault();
+        last.focus();
+      }
+    }else{
+      if(document.activeElement === last || !modal.contains(document.activeElement)){
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  }
+});
 $('#qrCopy').addEventListener('click', ()=>{ if(qrPass) copyText(qrPass.code,'Full pass code copied'); });
 $('#qrDl').addEventListener('click', ()=>{ if(qrPass) downloadPass(qrPass); });
 
