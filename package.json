@@ -12,7 +12,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify:no-secrets": "node scripts/assert-no-bundled-secrets.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run verify:no-secrets && npm run verify:no-remote-assets && npm run verify:android-manifests",
+    "sync:ratchet": "node scripts/sync-ratchet.mjs",
+    "verify:ratchet-sync": "node scripts/sync-ratchet.mjs --check",
+    "verify": "npm run verify:ratchet-sync && npm run typecheck && npm run lint && npm run test && npm run build && npm run verify:no-secrets && npm run verify:no-remote-assets && npm run verify:android-manifests",
     "verify:no-remote-assets": "node scripts/assert-no-remote-assets.mjs",
     "verify:android": "npx cap sync android && cd android && gradlew.bat :app:processReleaseMainManifest :app:processDebugMainManifest --console=plain -q",
     "verify:android-manifests": "node scripts/assert-android-manifests.mjs"
