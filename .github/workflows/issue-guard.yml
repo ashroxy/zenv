@@ -19,6 +19,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Auto-label SWoC27 and complexity
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const text = `${issue.title || ''}\n${issue.body || ''}`.toLowerCase();
+            const currentLabels = (issue.labels || []).map((l) => l.name);
+
+            const hasDifficulty = currentLabels.some((l) =>
+              ['Easy', 'Medium', 'Hard'].includes(l),
+            );
+            const hardRe = /\b(core\/src|core-wasm|core-jni|argon2|ed25519|blake3|merkle|keystore|strongbox|jni|wasm|cryptograph|vulnerability|cve|security audit)\b/;
+            const medRe = /\b(agentd|android|scripts\/|playwright|e2e|integration|daemon|workflow|sync-ratchet|boundary test|refactor)\b/;
+
+            const toAdd = [];
+            if (!currentLabels.includes('SWoC27')) toAdd.push('SWoC27');
+            if (!hasDifficulty) {
+              if (hardRe.test(text)) toAdd.push('Hard');
+              else if (medRe.test(text)) toAdd.push('Medium');
+              else toAdd.push('Easy');
+            }
+
+            if (toAdd.length > 0) {
+              await github.rest.issues
+                .addLabels({ owner, repo, issue_number: issue.number, labels: toAdd })
+                .catch(() => {});
+            }
+
       - name: Detect similar open issues
         uses: actions/github-script@v9
         with:

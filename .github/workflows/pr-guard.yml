@@ -224,6 +224,40 @@ jobs:
               checks.push(['Duplicate PR check', 'Unique', `Links ${linkedNumbers.map((n) => `#${n}`).join(', ')}`]);
             }
 
+            const isHard =
+              files.some((f) =>
+                /^(core\/src\/|core-wasm\/src\/|core-jni\/src\/|android\/app\/src\/main\/java\/|vite\.config\.ts$|scripts\/assert-)/.test(
+                  f.filename,
+                ),
+              ) || totalChanges > 400;
+            const isMedium =
+              !isHard &&
+              (files.some((f) =>
+                /^(agentd\/|android\/|scripts\/|tests\/|services\/|\.github\/workflows\/)/.test(
+                  f.filename,
+                ),
+              ) ||
+                totalChanges > 80);
+            const difficulty = isHard ? 'Hard' : isMedium ? 'Medium' : 'Easy';
+
+            const currentLabels = (pr.labels || []).map((l) => l.name);
+            const diffLabels = ['Easy', 'Medium', 'Hard'];
+            for (const oldLbl of diffLabels) {
+              if (oldLbl !== difficulty && currentLabels.includes(oldLbl)) {
+                await github.rest.issues
+                  .removeLabel({ owner, repo, issue_number: prNumber, name: oldLbl })
+                  .catch(() => {});
+              }
+            }
+            const toAdd = [];
+            if (!currentLabels.includes('SWoC27')) toAdd.push('SWoC27');
+            if (!currentLabels.includes(difficulty)) toAdd.push(difficulty);
+            if (toAdd.length > 0) {
+              await github.rest.issues
+                .addLabels({ owner, repo, issue_number: prNumber, labels: toAdd })
+                .catch(() => {});
+            }
+
             let verdict;
             if (badFiles.length > 0 || unsyncedRatchet.length > 0 || !hasDescription) {
               verdict = `ACTION NEEDED — ${score}/100`;
@@ -236,6 +270,8 @@ jobs:
             const lines = [
               marker,
               `### PR Readiness: ${verdict}`,
+              '',
+              `Auto-labeled: \`SWoC27\` · \`${difficulty}\``,
               '',
               '| Check | Status | Details |',
               '| :--- | :--- | :--- |',
