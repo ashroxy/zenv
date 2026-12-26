@@ -104,6 +104,11 @@ zenv/
 └── scripts/               # Build-time security assertions (no secrets, no remote assets, manifests)
 ```
 
+
+## agentd CLI and local daemon
+
+See the [agentd CLI and local daemon guide](agentd/README.md) for subcommands, flags, exit behavior, and the loopback HTTP API.
+
 ---
 
 ## Build & Verify
