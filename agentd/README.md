@@ -10,7 +10,7 @@ From the repository root:
 cargo run --manifest-path agentd/Cargo.toml -- --help
 ```
 
-The examples below use the installed `zenv-agentd` binary. Prefix them with `cargo run --manifest-path agentd/Cargo.toml --` when running from source. Add `--help` to a command for its usage; help exits 0.
+The top-level `--help`, `-h`, and `help` forms print the command overview. Add `--help` or `-h` after a subcommand for its usage; all help forms exit 0. The examples below use the installed `zenv-agentd` binary. Prefix them with `cargo run --manifest-path agentd/Cargo.toml --` when running from source.
 
 ## Commands
 
