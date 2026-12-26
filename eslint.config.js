@@ -58,16 +58,6 @@ export default tseslint.config(
   },
 
   {
-    files: ['components/Intro.tsx'],
-    rules: {
-      // The typing animation stores timer handles as `any` because it mixes
-      // `setTimeout`/`setInterval` return types across DOM and Node typings.
-      '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/no-unsafe-argument': 'off',
-    },
-  },
-
-  {
     files: ['components/Vault.tsx', 'components/Generator.tsx', 'components/EditAccountModal.tsx', 'App.tsx'],
     rules: {
       // Revealing a password and then resetting it on key/profile change is
