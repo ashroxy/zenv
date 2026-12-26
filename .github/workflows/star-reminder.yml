@@ -26,13 +26,31 @@ jobs:
             const repo = context.repo.repo;
             const marker = '<!-- zenv-star-reminder -->';
 
-            const stargazers = await github.paginate(
-              github.rest.activity.listStargazersForRepo,
-              { owner, repo, per_page: 100 },
-            );
-            const hasStarred = stargazers.some(
-              (u) => u && u.login && u.login.toLowerCase() === author.toLowerCase(),
-            );
+            let hasStarred = false;
+            for (let page = 1; page <= 20; page++) {
+              const res = await fetch(
+                `https://api.github.com/repos/${owner}/${repo}/stargazers?per_page=100&page=${page}`,
+                {
+                  headers: {
+                    Accept: 'application/vnd.github+json',
+                    'User-Agent': 'zenv-star-reminder',
+                  },
+                },
+              );
+              if (!res.ok) {
+                throw new Error(`Failed to fetch stargazers (HTTP ${res.status})`);
+              }
+              const list = await res.json();
+              if (
+                list.some(
+                  (u) => u && u.login && u.login.toLowerCase() === author.toLowerCase(),
+                )
+              ) {
+                hasStarred = true;
+                break;
+              }
+              if (list.length < 100) break;
+            }
             if (hasStarred) {
               console.log(`@${author} has already starred ${owner}/${repo}.`);
               return;
