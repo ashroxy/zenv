@@ -9,6 +9,7 @@
 
 * **Live Web App:** [ashroxy.github.io/zenv](https://ashroxy.github.io/zenv/)
 * **Android APK:** [GitHub Releases](https://github.com/ashroxy/zenv/releases/latest)
+* **Android install guide:** [fresh-device install and manifest verification](docs/android-install.md)
 * **Local Run:** `git clone https://github.com/ashroxy/zenv.git && cd zenv && npm install && npm run dev`
 
 ---
