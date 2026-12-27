@@ -55,6 +55,10 @@ Most password managers work like a locked filing cabinet: they store all your pa
 
 > **Honest note on state:** If you customize a site's length, symbol rules, or rotation epoch, those *non-secret parameters* are stored locally in an encrypted capsule (or `.cvx` backup). ZenV only works purely from memory when using default parameters; if you customize rules, keep an encrypted backup or recovery shares.
 
+See [Recovery and encrypted backups](docs/recovery-and-backups.md) for the
+`.cvx` workflow, the master-passphrase boundary, and the exact threshold-share
+limits.
+
 ---
 
 ## Release & Security Status
