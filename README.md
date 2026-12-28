@@ -67,6 +67,8 @@ Most password managers work like a locked filing cabinet: they store all your pa
 
 ## Offline & Airgap Proof
 
+For a step-by-step walkthrough, see the [Android APK installation and verification guide](docs/android-install.md).
+
 ![ZenV Airgap Proof: Zero INTERNET Permission and Recovery](assets/zenv-airgap.gif)
 
 ZenV enforces offline operation across four independent layers:
