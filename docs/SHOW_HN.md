@@ -21,7 +21,7 @@ I built ZenV because I wanted a password manager that doesn't trust a cloud back
 
 Instead of storing secrets, ZenV derives credentials mathematically on demand:
 Master Key + Salt("zenv:v2:{profile}:{service}:{username}:{counter}") 
-  -> PBKDF2-HMAC-SHA256 (100,000 iterations) 
+  -> PBKDF2-HMAC-SHA512 (600,000 iterations by default in v2) 
   -> Uniform Rejection Sampling 
   -> Derived Password
 
