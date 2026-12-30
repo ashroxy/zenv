@@ -62,6 +62,7 @@ Most password managers work like a locked filing cabinet: they store all your pa
 - **Latest release vs. `main`:** The latest downloadable Android APK is **[`v1.0.2`](https://github.com/ashroxy/zenv/releases/latest)**. Newer capability-lease, Merkle-DAG receipt, `agentd` CLI, and Access Console updates are currently on `main` ahead of the next tagged release.
 - **Hosted web vs. Android APK:** The Android release APK omits `android.permission.INTERNET` at the OS level. The hosted web app on GitHub Pages runs inside a browser and trusts the page origin/CDN serving it, even though production CSP blocks third-party connections (`connect-src 'self'`).
 - **Audit status:** ZenV has automated unit, Rust, Clippy, and manifest tests, but has **not yet undergone an independent third-party security audit**. Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
+- **Threat model:** See [ZenV's threat model](docs/threat-model.md) for what each distribution protects and where those protections end.
 
 ---
 
