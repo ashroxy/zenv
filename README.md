@@ -40,7 +40,7 @@ Giving local AI coding agents or scripts standing SSH keys and long-lived `.env`
 ## Core Capabilities
 
 * **Short-Lived SSH Leases for Agents (`Auth -> Leases`)**
-  Issue expiring (`5m` / `15m` / `1h` / `24h`) `ssh-ed25519-cert-v01@openssh.com` certificates with optional `force-command` restrictions, plus signed Merkle-DAG receipt logs verified by `agentd`.
+  Issue expiring (`5m` / `15m` / `1h` / `24h`) `ssh-ed25519-cert-v01@openssh.com` certificates with optional `force-command` restrictions, plus signed Merkle-DAG receipt logs verified by `agentd`. See the [AI Agent SSH Quickstart](docs/ai-agent-ssh-quickstart.md) for an end-to-end walkthrough.
 * **Developer Keys (`Auth -> Identity`)**
   Derive deterministic **OpenSSH Ed25519** keypairs, **Age X25519** (`age1...`) encryption identities, and **RFC 6238 TOTP** 2FA codes from one `Argon2id` root in Rust/WASM.
 * **Website & App Passwords (`Vault` & `Gen`)**
