@@ -152,3 +152,25 @@ body[data-mode="oneshot"] #page-console .mfoot .primary{
   #page-console .ebody .t{overflow-wrap:anywhere;word-break:break-word}
   #page-console .ebadges{flex-wrap:wrap;width:100%;justify-content:flex-start}
 }
+
+#zenvKeyForm {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#zenvKeyInput {
+  background: rgba(255,255,255,.04);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 12px;
+  color: var(--fg,#f4f3ec);
+  font-family: var(--mono,monospace);
+  font-size: 11px;
+  width: 190px;
+}
+
+#zenvKeyBtn {
+  padding: 4px 11px;
+  font-size: 11px;
+  border-radius: 999px;
+}

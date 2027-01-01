@@ -863,16 +863,18 @@ $('#exportAll').addEventListener('click', ()=>{
 
 /* Master key unlock / lock wiring */
 (function initZenvUnlock(){
+  const form = $('#zenvKeyForm');
   const input = $('#zenvKeyInput');
   const btn = $('#zenvKeyBtn');
   const state = $('#zenvKeyState');
-  if(!input || !btn || !state) return;
+  if(!form || !input || !btn || !state) return;
   const paint = (unlocked)=>{
     state.innerHTML = `<span class="dot-live"></span>${unlocked ? 'Unlocked · WASM' : 'Locked'}`;
     btn.textContent = unlocked ? 'Lock' : 'Unlock';
     input.disabled = unlocked;
   };
-  btn.addEventListener('click', async ()=>{
+  form.addEventListener('submit', async (event)=>{
+    event.preventDefault();
     const core = window.__zenvCore;
     if(!core) return;
     if(core.isUnlocked()){
@@ -892,7 +894,6 @@ $('#exportAll').addEventListener('click', ()=>{
     paint(true);
     toast('Authority unlocked · Argon2id + Ed25519 ready','ok');
   });
-  input.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') btn.click(); });
 })();
 
 /* ============================================================
