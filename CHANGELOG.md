@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0] - 2026-10-01
 
 ### Added
-- **Deterministic Password Generator:** Zero-storage credential derivation using PBKDF2-HMAC-SHA256 (100k iterations) and uniform rejection sampling.
+- **Deterministic Password Generator:** Zero-storage credential derivation using PBKDF2-HMAC-SHA512 (600,000 iterations by default in v2; 100,000 in legacy v1), with uniform rejection sampling in v2.
 - **Vault Storage at Rest:** AES-256-GCM encrypted local storage for account metadata (service, username, counter).
 - **Airgap OS Enforcements:** Complete removal of `android.permission.INTERNET` from release Android manifests; strict `connect-src 'none'` Content Security Policy.
 - **Offline Fonts & Assets:** Self-hosted Inter and JetBrains Mono fonts; zero external CDNs or analytics SDKs.

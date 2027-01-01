@@ -42,7 +42,7 @@ https://github.com/ashroxy/zenv/releases
 Airgapped, zero-storage deterministic password manager for Android and Web.
 
 ### Detailed Description
-ZenV derives credentials mathematically on the fly using PBKDF2-HMAC-SHA256 (100k iterations) and uniform rejection sampling instead of storing passwords in an encrypted database or syncing across cloud servers.
+ZenV derives credentials mathematically on the fly using PBKDF2-HMAC-SHA512 (600,000 iterations by default in v2) and uniform rejection sampling instead of storing passwords in an encrypted database or syncing across cloud servers.
 
 Key features:
 * Strict OS-Enforced Airgap: The release APK completely omits `android.permission.INTERNET`. Sockets are blocked by the OS kernel.
@@ -79,7 +79,7 @@ Changelog: https://github.com/ashroxy/zenv/blob/main/CHANGELOG.md
 
 Summary: Airgapped deterministic password generator
 Description: |-
-  ZenV derives credentials mathematically using PBKDF2-HMAC-SHA256
+  ZenV derives credentials mathematically using PBKDF2-HMAC-SHA512 (600,000 iterations by default in v2)
   and uniform rejection sampling instead of storing them in a database.
   
   The release APK has zero network permissions (android.permission.INTERNET
