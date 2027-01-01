@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2025 ashroxy
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, Upload, Trash2, Lock, ArrowRight, Check, AlertTriangle, User, FileText, Moon, Sun } from './Icons';
 import type { PasswordRecipe, UserProfile } from '../types';
 import { adoptRecipes, exportData, buildBackupFileName } from '../services/storageService';
