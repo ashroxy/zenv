@@ -1,6 +1,6 @@
 rust:
   - changed-files:
-      - any-glob-to-any-file: ['core/**', 'core-wasm/**', 'core-jni/**']
+      - any-glob-to-any-file: ['core/**', 'core-wasm/**', 'core-jni/**', 'Cargo.toml', 'Cargo.lock']
 
 agentd:
   - changed-files:

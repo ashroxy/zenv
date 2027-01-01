@@ -15,40 +15,12 @@ updates:
         update-types: ['version-update:semver-major']
 
   - package-ecosystem: cargo
-    directory: /core
+    directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
-      cargo-core:
-        update-types:
-          - minor
-          - patch
-    ignore:
-      - dependency-name: '*'
-        update-types: ['version-update:semver-major']
-
-  - package-ecosystem: cargo
-    directory: /core-wasm
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 2
-    groups:
-      cargo-wasm:
-        update-types:
-          - minor
-          - patch
-    ignore:
-      - dependency-name: '*'
-        update-types: ['version-update:semver-major']
-
-  - package-ecosystem: cargo
-    directory: /agentd
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 2
-    groups:
-      cargo-agentd:
+      cargo-minor-and-patch:
         update-types:
           - minor
           - patch
