@@ -64,6 +64,7 @@ Lost a device? See [Recovery and backups](docs/recovery-and-backups.md).
 - **Latest release vs. `main`:** The latest downloadable Android APK is **[`v1.0.2`](https://github.com/ashroxy/zenv/releases/latest)**. Newer capability-lease, Merkle-DAG receipt, `agentd` CLI, and Access Console updates are currently on `main` ahead of the next tagged release.
 - **Hosted web vs. Android APK:** The Android release APK omits `android.permission.INTERNET` at the OS level. The hosted web app on GitHub Pages runs inside a browser and trusts the page origin/CDN serving it, even though production CSP blocks third-party connections (`connect-src 'self'`).
 - **Audit status:** ZenV has automated unit, Rust, Clippy, and manifest tests, but has **not yet undergone an independent third-party security audit**. Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
+- **Test vectors:** Inputs, parameters and outputs of the password and key derivation are in [docs/test-vectors.md](docs/test-vectors.md), each with the command that checks it.
 
 ---
 
@@ -128,7 +129,7 @@ See the [agentd CLI and local daemon guide](agentd/README.md) for subcommands, f
 ### Web & WASM
 ```bash
 npm install
-npm run verify      # typecheck + eslint + 77 vitest tests + production build + security checks
+npm run verify      # typecheck + eslint + 80 vitest tests + production build + security checks
 ```
 
 #### Opt-in Playwright E2E Smoke Test

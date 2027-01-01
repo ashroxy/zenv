@@ -1,7 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2025 ashroxy
 import { describe, it, expect } from 'vitest';
-import { pbkdf2Sync, createHash } from 'node:crypto';
+import { pbkdf2Sync, createHash, hkdfSync } from 'node:crypto';
 
 import {
   generateDeterministicPassword,
@@ -418,6 +418,47 @@ describe('legacy v1 derivation is frozen', () => {
       ...base, serviceName: 'github.com', username: 'alice', length: 16, counter: 1, ...FAST,
     });
     expect(v1).not.toBe(v2);
+  });
+});
+
+// These hold the values published in docs/test-vectors.md. If one of them changes,
+// existing users get other passwords from the same master key.
+describe('published test vectors', () => {
+  it('v2 salt, PBKDF2 and HKDF stages', () => {
+    const salt = buildSalt({ serviceName: 'github.com', username: 'alice@example.com', profileId: 'profile-a' });
+    expect(new TextDecoder().decode(salt))
+      .toBe('10:zenv/pw/v2|1:2|9:profile-a|10:github.com|17:alice@example.com');
+
+    const prf = pbkdf2Sync(STRONG_KEY, salt, 600_000, 64, 'sha512');
+    expect(prf.toString('hex')).toBe(
+      '3eb5b049cbcda16b4d1a13f94f3aa8b83c09c6a6e9d77c7c51f5b2b1f7a68f23' +
+      '6e424b5574de80081a644d125740862f805ed9482719889c55d56dc928a542f5',
+    );
+    expect(toHex(hkdfSync('sha512', prf, 'zenv/pw/v2', 'pw|1', 24 * 2 + 32))).toBe(
+      'b8a164003274bb19aa789c7f1351c63afd956521eb3a8cc8db713b12816b2739' +
+      'fd3d266322a0a17db0362b9a6857294d9d1210509ca87a3868f03d38e49a0845' +
+      '3802e85202e8c7520ddf5ecc43819e33',
+    );
+  });
+
+  it('v2 passwords at the default iteration count', async () => {
+    expect(await generateDeterministicPassword(base)).toBe('cF0!YCz:G&Nt;69nH60z7sPt');
+    expect(await generateDeterministicPassword({ ...base, counter: 2 })).toBe('hG8;*O0$B$$E[[--$vEs;cid');
+  });
+
+  it('v1 passwords at the default iteration count', async () => {
+    for (const [serviceName, username, length, counter, expected] of [
+      ['github.com', 'alice', 16, 1, 'MSFNF_&3M%T6rt34'],
+      ['mail.google.com', 'bob@example.com', 32, 3, 'E{<zPa4e%a9.}rg(xGgA6J.CGe+Y3+Sc'],
+      ['x.io', 'c', 24, 7, 'YQ5pZ-vHnP_Z{hxQ.x&RXqZL'],
+      ['ab', 'c', 20, 2, 'TfD_JNHk3UDLM4Fq6[0s'],
+      // Too short to hit every set by chance, so the first two characters get replaced.
+      ['github.com', 'alice', 6, 1, 'k2FNF_'],
+    ] as const) {
+      expect(await deriveLegacyPassword({
+        masterKey: STRONG_KEY, serviceName, username, length, counter, classes: ALL,
+      })).toBe(expected);
+    }
   });
 });
 

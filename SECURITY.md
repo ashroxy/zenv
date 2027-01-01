@@ -123,7 +123,7 @@ The project runs automated security verification through `npm run verify`:
 
 1. **TypeScript Typecheck** (`tsc --noEmit`)
 2. **ESLint** (code style and potential security issues)
-3. **Vitest** (77 unit tests across crypto, storage, clipboard, and WASM bindings)
+3. **Vitest** (80 unit tests across crypto, storage, clipboard, and WASM bindings)
 4. **Production Build** (bundle analysis for secrets)
 5. **No Secrets Scan** (regex scan of distribution artifacts)
 6. **No Remote Assets Check** (verifies zero CDN URLs in source and bundle)
