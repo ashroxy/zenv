@@ -1,9 +1,10 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2025 ashroxy
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { UserProfile } from '../types';
 import { Plus, User, Trash2, ArrowRight, AlertTriangle } from './Icons';
+import { useModalDialog } from '../hooks/useModalDialog';
 
 interface UserSelectProps {
   users: UserProfile[];
@@ -18,14 +19,7 @@ const UserSelect: React.FC<UserSelectProps> = ({ users, onSelect, onCreate, onDe
   const [createError, setCreateError] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{show: boolean; user: UserProfile | null}>({show: false, user: null});
 
-  useEffect(() => {
-    if (!deleteConfirm.show) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDeleteConfirm({ show: false, user: null });
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteConfirm.show]);
+  const deleteDialogRef = useModalDialog(deleteConfirm.show, () => setDeleteConfirm({ show: false, user: null }));
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,13 +134,16 @@ const UserSelect: React.FC<UserSelectProps> = ({ users, onSelect, onCreate, onDe
       {deleteConfirm.show && deleteConfirm.user && (
         <div className="fixed inset-0 z-[200] bg-black/75 flex flex-col items-center justify-center p-6 animate-fade-in">
           <div
+            ref={deleteDialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-profile-title"
+            aria-describedby="delete-profile-description"
             className="glass-sheet border-[var(--status-danger-border)] rounded-[var(--radius-lg)] p-6 w-full max-w-sm"
           >
             <h3 id="delete-profile-title" className="text-lg font-bold text-[var(--status-danger-text)] mb-2 text-center">Delete Profile?</h3>
-            <p className="text-[var(--text-secondary)] text-sm mb-6 text-center">This will permanently delete &ldquo;{deleteConfirm.user.name}&rdquo; and all its passwords.</p>
+            <p id="delete-profile-description" className="text-[var(--text-secondary)] text-sm mb-6 text-center">This will permanently delete &ldquo;{deleteConfirm.user.name}&rdquo; and all its passwords.</p>
             <div className="flex gap-3">
               <button
                 type="button"
