@@ -25,6 +25,8 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 const isBoundedString = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.length <= max;
 
+const isProfileId = (v: unknown): v is string => isBoundedString(v, 64) && v.length > 0;
+
 export class ValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -54,14 +56,14 @@ export const isPasswordRecipe = (v: unknown): v is PasswordRecipe => {
     (v.additionalNotes === undefined || isBoundedString(v.additionalNotes, 10_000)) &&
     (v.derivationVersion === undefined ||
       v.derivationVersion === DERIVATION_V1 ||
-      v.derivationVersion === DERIVATION_V2)
+      v.derivationVersion === DERIVATION_V2) &&
+    (v.profileId === undefined || isProfileId(v.profileId))
   );
 };
 
 export const isUserProfile = (v: unknown): v is UserProfile =>
   isPlainObject(v) &&
-  isBoundedString(v.id, 64) &&
-  v.id.length > 0 &&
+  isProfileId(v.id) &&
   isBoundedString(v.name, MAX_PROFILE_NAME) &&
   v.name.trim().length > 0 &&
   Number.isFinite(v.created);
@@ -116,6 +118,8 @@ export const dedupeById = <T extends { id: string }>(items: readonly T[]): T[] =
 export interface ParsedBackupFile {
   version: number;
   timestamp?: number;
+  /** The profile the backup was made in. Older backups don't say. */
+  profileId?: string;
   recipes: PasswordRecipe[];
   rejected: number;
 }
@@ -139,6 +143,7 @@ export const parseBackupDocument = (json: unknown): ParsedBackupFile => {
   return {
     version: schemaVersion,
     timestamp: Number.isFinite(json.timestamp) ? (json.timestamp as number) : undefined,
+    profileId: isProfileId(json.profileId) ? json.profileId : undefined,
     recipes,
     rejected,
   };

@@ -38,6 +38,12 @@ export interface PasswordRecipe extends CharacterClasses {
   color: string;
   additionalNotes?: string;
   derivationVersion?: DerivationVersion;
+  /**
+   * The profile this recipe was made in, if that isn't the one it is stored in.
+   * Set when a backup is restored into another profile: the v2 salt contains
+   * the profile id, so without it the password would change.
+   */
+  profileId?: string;
 }
 
 export interface UserProfile {

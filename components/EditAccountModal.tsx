@@ -130,6 +130,7 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
             additionalNotes: notes,
             // Preserve an existing v1 recipe's version; new entries are v2.
             derivationVersion: preservedVersion,
+            profileId: initialData?.profileId,
         };
         onSave(newRecipe);
         onClose();
@@ -144,7 +145,7 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
                 masterKey: decryptKey,
                 serviceName,
                 username,
-                profileId,
+                profileId: initialData?.profileId ?? profileId,
                 length,
                 counter,
                 classes: { useLowercase, useUppercase, useNumbers, useSpecial },

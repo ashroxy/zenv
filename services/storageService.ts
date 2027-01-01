@@ -19,7 +19,7 @@
  */
 
 import type { PasswordRecipe, UserProfile } from '../types';
-import { RECIPE_SCHEMA_VERSION } from '../types';
+import { DERIVATION_V1, RECIPE_SCHEMA_VERSION } from '../types';
 import {
   AT_REST_PREFIX,
   clearDataKey,
@@ -27,7 +27,7 @@ import {
   encryptAtRest,
   initDataKey,
 } from './cryptoUtils';
-import { isUserProfileArray, parseRecipeArray } from './schema';
+import { isUserProfileArray, parseRecipeArray, type ParsedBackupFile } from './schema';
 import { MAX_PROFILE_NAME } from './limits';
 
 const USERS_KEY = 'zenv_users';
@@ -362,12 +362,42 @@ export const wipeRecipes = async (userId: string): Promise<void> => {
 };
 
 // ---------------------------------------------------------------------------
-// Export
+// Export and restore
 // ---------------------------------------------------------------------------
 
-export const exportData = (recipes: PasswordRecipe[]): string =>
+/** The document inside a `.cvx` file, for the recipes of profile `profileId`. */
+export const exportData = (recipes: PasswordRecipe[], profileId: string): string =>
   JSON.stringify({
     version: RECIPE_SCHEMA_VERSION,
     timestamp: Date.now(),
+    profileId,
     data: recipes,
   });
+
+/**
+ * Makes the recipes of a backup give the same passwords in `profileId` as in
+ * the profile they were made in.
+ *
+ * The v2 salt contains the profile id, and a new profile has a new one. So a
+ * recipe from another profile takes the id of that one along. Giving the whole
+ * profile the old id instead would change the passwords already in it.
+ *
+ * `unknownOrigin` counts the recipes for which nobody can tell: backups from
+ * before the id was in them, of entries that aren't in the vault any more.
+ */
+export const adoptRecipes = (
+  backup: Pick<ParsedBackupFile, 'profileId' | 'recipes'>,
+  profileId: string,
+  existing: readonly PasswordRecipe[] = [],
+): { recipes: PasswordRecipe[]; unknownOrigin: number } => {
+  const known = new Map(existing.map((r) => [r.id, r.profileId ?? profileId]));
+  let unknownOrigin = 0;
+  const recipes = backup.recipes.map(({ profileId: own, ...recipe }): PasswordRecipe => {
+    // v1 passwords don't depend on the profile.
+    if ((recipe.derivationVersion ?? DERIVATION_V1) === DERIVATION_V1) return recipe;
+    const origin = own ?? backup.profileId ?? known.get(recipe.id);
+    if (origin === undefined) unknownOrigin += 1;
+    return origin === undefined || origin === profileId ? recipe : { ...recipe, profileId: origin };
+  });
+  return { recipes, unknownOrigin };
+};

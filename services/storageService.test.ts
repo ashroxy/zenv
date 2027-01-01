@@ -13,6 +13,7 @@ import {
   StorageQuotaError,
   StorageUnavailableError,
   addUser,
+  adoptRecipes,
   buildBackupFileName,
   deleteUser,
   exportData,
@@ -25,10 +26,11 @@ import {
   unlockStorage,
   wipeRecipes,
 } from './storageService';
-import { isUserProfileArray } from './schema';
-import { decryptAtRest, encryptAtRest, initDataKey } from './cryptoUtils';
+import { isUserProfileArray, parseBackupDocument } from './schema';
+import { decryptAtRest, decryptImport, encryptAtRest, encryptExport, initDataKey } from './cryptoUtils';
+import { deriveForRecipe } from './passwordGenerator';
 import { storageFailures, resetStorage } from '../vitest.setup';
-import { CURRENT_DERIVATION_VERSION, type PasswordRecipe } from '../types';
+import { CURRENT_DERIVATION_VERSION, DERIVATION_V1, type PasswordRecipe } from '../types';
 
 const MASTER_KEY = 'Tr0ub4dor-and-3-quick-brown-foxes';
 
@@ -324,8 +326,87 @@ describe('quota and unavailable storage', () => {
 
 describe('export', () => {
   it('emits a versioned envelope', () => {
-    const parsed = JSON.parse(exportData([recipe()])) as { version: number; data: unknown[] };
+    const parsed = JSON.parse(exportData([recipe()], 'p1')) as { version: number; profileId: string; data: unknown[] };
     expect(typeof parsed.version).toBe('number');
+    expect(parsed.profileId).toBe('p1');
     expect(parsed.data).toHaveLength(1);
+  });
+});
+
+describe('REGRESSION: a backup keeps its passwords in another profile', () => {
+  const passwords = (recipes: PasswordRecipe[], profileId: string) =>
+    Promise.all(recipes.map((r) => deriveForRecipe(r, MASTER_KEY, profileId)));
+
+  /** Through a real `.cvx` file: encrypted, decrypted and validated. */
+  const restore = async (recipes: PasswordRecipe[], from: string, to: string) => {
+    const file = await encryptExport(exportData(recipes, from), 'a backup passphrase');
+    return adoptRecipes(parseBackupDocument(JSON.parse(await decryptImport(file, 'a backup passphrase'))), to);
+  };
+
+  /** The same document as an older build wrote it. */
+  const withoutProfileId = (recipes: PasswordRecipe[], from: string) => {
+    const document = JSON.parse(exportData(recipes, from)) as Record<string, unknown>;
+    delete document.profileId;
+    return parseBackupDocument(document);
+  };
+
+  const mine = recipe({ id: 'mine' });
+  const work = recipe({ id: 'work', serviceName: 'gitlab.com', counter: 3 });
+
+  it('restored into a fresh profile, also after it was stored there', async () => {
+    const [old, fresh] = [addUser('Old phone').id, addUser('New phone').id];
+    const before = await passwords([mine, work], old);
+
+    const { recipes, unknownOrigin } = await restore([mine, work], old, fresh);
+
+    expect(unknownOrigin).toBe(0);
+    expect(await passwords(recipes, fresh)).toEqual(before);
+    await unlockStorage(MASTER_KEY);
+    await saveRecipes(fresh, recipes);
+    expect(await passwords(await getStoredRecipes(fresh), fresh)).toEqual(before);
+  });
+
+  it('in a vault with recipes of its own, and through a second backup', async () => {
+    // `work` came from A. `mine` was made in B and says nothing about it.
+    const { recipes: fromA } = await restore([work], 'A', 'B');
+    const mixed = [mine, ...fromA];
+    const before = await passwords(mixed, 'B');
+    expect(before[0]).toBe(await deriveForRecipe(mine, MASTER_KEY, 'B'));
+
+    expect(await passwords((await restore(mixed, 'B', 'C')).recipes, 'C')).toEqual(before);
+
+    const { recipes: home } = await restore(mixed, 'B', 'A');
+    expect(home.map((r) => r.profileId)).toEqual(['B', undefined]);
+    expect(await passwords(home, 'A')).toEqual(before);
+  });
+
+  it('or says how many it cannot know, if the backup has no profile id', () => {
+    const legacy = recipe({ id: 'v1', serviceName: 'v1.example', derivationVersion: DERIVATION_V1 });
+    const backup = withoutProfileId([mine, work, legacy], 'A');
+    expect(backup.profileId).toBeUndefined();
+
+    // v1 passwords are the same in every profile, so that one is fine.
+    expect(adoptRecipes(backup, 'B')).toEqual({ recipes: [mine, work, legacy], unknownOrigin: 2 });
+
+    // Entries that are still in the vault know where they are from.
+    const existing = [mine, { ...work, profileId: 'A' }];
+    expect(adoptRecipes(backup, 'B', existing)).toEqual({
+      recipes: [mine, { ...work, profileId: 'A' }, legacy],
+      unknownOrigin: 0,
+    });
+  });
+
+  it('gives a v1 recipe no profile, its password never had one', async () => {
+    const legacy = recipe({ derivationVersion: DERIVATION_V1 });
+    const { recipes } = await restore([legacy], 'A', 'B');
+    expect(recipes).toEqual([legacy]);
+    expect(await passwords(recipes, 'B')).toEqual(await passwords([legacy], 'A'));
+  });
+
+  it.each([[''], [42], [null], ['x'.repeat(65)]])('ignores %j as a profile id', (profileId) => {
+    const document = { version: 2, profileId, data: [mine, { ...work, profileId }] };
+    const backup = parseBackupDocument(JSON.parse(JSON.stringify(document)));
+    expect(backup.profileId).toBeUndefined();
+    expect(backup).toMatchObject({ recipes: [mine], rejected: 1 });
   });
 });
