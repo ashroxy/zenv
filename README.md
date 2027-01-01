@@ -135,6 +135,8 @@ zenv/
 
 See the [agentd CLI and local daemon guide](agentd/README.md) for subcommands, flags, exit behavior, and the loopback HTTP API.
 
+For an end-to-end walkthrough of issuing 15-minute OpenSSH certificates, configuring `sshd`, and verifying leases with `agentd`, see the [AI agent SSH lease quickstart](docs/ai-agent-ssh-quickstart.md).
+
 ---
 
 ## Build & Verify
