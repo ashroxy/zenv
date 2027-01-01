@@ -6,11 +6,14 @@ import IdentityTreePanel from './authority/IdentityTreePanel';
 import LeasePanel from './authority/LeasePanel';
 import RecoveryPanel from './authority/RecoveryPanel';
 import ReceiptPanel from './authority/ReceiptPanel';
+import type { PasswordRecipe } from '../types';
 import type { SignedEvent, VerifyReceiptLogResult } from '../services/zenvCoreWasm';
 
 interface AuthorityProps {
   masterKey: string;
   setMasterKey: (key: string) => void;
+  recipes: PasswordRecipe[];
+  profileId: string;
   receiptEvents: SignedEvent[];
   verifiedInfo: VerifyReceiptLogResult | null;
   onRecordEvent: (payload: Record<string, unknown>) => Promise<void>;
@@ -23,6 +26,8 @@ type AuthoritySection = 'identity' | 'leases' | 'recovery' | 'receipts';
 const Authority: React.FC<AuthorityProps> = ({
   masterKey,
   setMasterKey,
+  recipes,
+  profileId,
   receiptEvents,
   verifiedInfo,
   onRecordEvent,
@@ -105,7 +110,15 @@ const Authority: React.FC<AuthorityProps> = ({
         <LeasePanel masterKey={masterKey} onError={setError} onRecordEvent={onRecordEvent} />
       )}
       {section === 'recovery' && (
-        <RecoveryPanel onError={setError} onRecordEvent={onRecordEvent} />
+        <RecoveryPanel
+          // Locking starts it afresh: an opened capsule names an account.
+          key={masterKey ? 'open' : 'locked'}
+          recipes={recipes}
+          profileId={profileId}
+          locked={!masterKey}
+          onError={setError}
+          onRecordEvent={onRecordEvent}
+        />
       )}
       {section === 'receipts' && (
         <ReceiptPanel

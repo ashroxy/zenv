@@ -478,6 +478,8 @@ const App: React.FC = () => {
                   <Authority
                     masterKey={masterKey}
                     setMasterKey={setMasterKey}
+                    recipes={recipes}
+                    profileId={currentUser.id}
                     receiptEvents={receiptEvents}
                     verifiedInfo={verifiedInfo}
                     onRecordEvent={handleRecordEvent}

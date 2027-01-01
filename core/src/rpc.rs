@@ -113,6 +113,11 @@ pub enum RpcRequest {
         threshold: u8,
         total_shares: u8,
         share_epoch: u32,
+        /// The policy of the password that the capsule is for. Without it, the
+        /// capsule says how the core derives one by default.
+        policy: Option<PasswordPolicy>,
+        /// See `PolicyCapsule::profile_id`.
+        profile_id: Option<String>,
     },
     RecoverFromShares {
         sealed_capsule: SealedCapsule,
@@ -367,6 +372,8 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
             threshold,
             total_shares,
             share_epoch,
+            policy,
+            profile_id,
         } => {
             let mut stable_id = [0u8; 16];
             OsRng.fill_bytes(&mut stable_id);
@@ -379,12 +386,17 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
                 stable_id,
                 relying_party_id,
                 account_hint,
-                password_policy: PasswordPolicy::default(),
+                password_policy: policy.unwrap_or_default(),
                 rotation_epoch,
-                preferred_credential: CredentialKind::SshEd25519,
+                preferred_credential: if policy.is_some() {
+                    CredentialKind::DerivedPassword
+                } else {
+                    CredentialKind::SshEd25519
+                },
                 passkey_credential_id: None,
                 imported_secret: None,
                 tombstone: false,
+                profile_id,
             };
 
             let bundle: RecoveryBundle =
