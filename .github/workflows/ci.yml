@@ -39,6 +39,9 @@ jobs:
           mkdir -p public
           cp target/wasm32-unknown-unknown/release/zenv_wasm.wasm public/zenv_wasm.wasm
 
+      - name: Check that the zenv-wasm build is reproducible
+        run: npm run verify:reproducible-wasm -- public/zenv_wasm.wasm
+
       - name: Install dependencies
         run: npm ci
 

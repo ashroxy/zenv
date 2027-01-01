@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Reproducible WASM Check:** `npm run verify:reproducible-wasm` builds `zenv-wasm` twice and compares the SHA-256 of both files, also in CI. `docs/reproducible-wasm.md` explains what changes the file and how to check the hosted one (#78).
+
 ---
 
 ## [1.1.0] - 2027-01-01

@@ -147,6 +147,12 @@ npm install
 npm run verify      # typecheck + eslint + 80 vitest tests + production build + security checks
 ```
 
+#### Reproducible WASM Build
+With Rust installed, build `zenv_wasm.wasm` twice and compare the SHA-256 of both files. The [guide](docs/reproducible-wasm.md) shows how to check the hosted file too.
+```bash
+npm run verify:reproducible-wasm
+```
+
 #### Opt-in Playwright E2E Smoke Test
 Playwright is kept out of `package.json` dependencies so Android and F-Droid builds never pull browser binaries. To run the Console smoke test against `vite preview` (desktop `1440x900` and mobile `390x844`):
 ```bash
