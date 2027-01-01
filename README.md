@@ -4,8 +4,12 @@
 
 [![CI](https://github.com/ashroxy/zenv/actions/workflows/ci.yml/badge.svg)](https://github.com/ashroxy/zenv/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/ashroxy/zenv/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/ashroxy/zenv/actions/workflows/deploy-pages.yml)
+[![Release](https://img.shields.io/github/v/release/ashroxy/zenv?style=flat-square)](https://github.com/ashroxy/zenv/releases/latest)
+[![Stars](https://img.shields.io/github/stars/ashroxy/zenv?style=flat-square)](https://github.com/ashroxy/zenv/stargazers)
+[![Forks](https://img.shields.io/github/forks/ashroxy/zenv?style=flat-square)](https://github.com/ashroxy/zenv/forks)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-white?style=flat-square)](LICENSE)
 [![Network](https://img.shields.io/badge/Android%20INTERNET-ABSENT-4ade80?style=flat-square)](#offline--airgap-proof)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-1d76db?style=flat-square)](CONTRIBUTING.md)
 
 * **Live Web App:** [ashroxy.github.io/zenv](https://ashroxy.github.io/zenv/)
 * **Android APK:** [GitHub Releases](https://github.com/ashroxy/zenv/releases/latest)
