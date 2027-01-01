@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 ashroxy
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 import { Check, Copy, Download, Lock, RefreshCw, Shield } from '../Icons';
 import type { PasswordRecipe } from '../../types';
 import { capsuleContents, compareWithVault, exportCapsule, openCapsule } from '../../services/recovery';

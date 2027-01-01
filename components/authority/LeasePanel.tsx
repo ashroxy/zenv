@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 ashroxy
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, QrCode } from 'lucide-react';
 import { Check, Copy, Download, RefreshCw, Shield, Terminal, Upload } from '../Icons';
 import QrCodeCanvas from './QrCodeCanvas';

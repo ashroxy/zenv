@@ -1,6 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2025 ashroxy
-import React from 'react';
+import type React from 'react';
 import { Shield, Terminal, Lock, Key } from './Icons';
 
 const Manual: React.FC = () => {

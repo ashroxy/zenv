@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2025 ashroxy
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import type { UserProfile } from '../types';
 import { Plus, User, Trash2, ArrowRight, AlertTriangle } from './Icons';
 

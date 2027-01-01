@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2025 ashroxy
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CURRENT_DERIVATION_VERSION } from '../types';
 import type { PasswordRecipe } from '../types';
 import { Check, AlertTriangle, Key, Eye, EyeOff, Copy } from './Icons';
