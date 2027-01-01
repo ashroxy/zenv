@@ -7,14 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.1.0] - 2027-01-01
+
 ### Added
 - **Attenuated Capability Leases:** Chainable caveat delegation with read-only enforcement, plan-hash binding, and epoch revocation in `zenv-core` and `agentd`.
 - **Signed Merkle-DAG Receipts:** Ed25519 + BLAKE3 receipt event logging and offline verification via Rust/WASM.
 - **Access Console Web UI:** New landing page and interactive console wired to `window.__zenvCore` for pass issuance, QR export, revocation, and receipt verification.
+- **Release SHA-256 Checksums:** Automated `SHA256SUMS.txt` generation and verification in `.github/workflows/release.yml` (#71).
+- **Documentation & Verification:** Added threat model (`docs/threat-model.md`, #70), test vectors (`docs/test-vectors.md`, #55), Android install guide (`docs/android-install.md`, #56), recovery/backup guide (`docs/recovery-and-backups.md`, #57), `agentd` CLI guide (#42), and opt-in Playwright console smoke test (#38).
+- **Tests:** Added unit tests for `zenvBridge` on the real WASM core (#69), `useAutoLock` lifecycle (#66), `agentd` HTTP daemon boundaries (#44), and schema/limit validation (#53).
 
 ### Fixed
+- **Recovery & Backups:** Protected real vault recipes instead of placeholder capsules (#68) and preserved `profileId` during `.cvx` backup export/restore (#67).
+- **Console & Vault UX:** Added `Ctrl/Cmd+K` search shortcut (#39), wrapped Master Key input in a form (#40), improved QR modal focus management/dialog semantics (#43), and cleaned up ESLint overrides plus ratchet script sync (#41).
 - **Cursor Reticle & Read-Only Enforcement:** Replaced opaque hover cursor fill with a transparent hairline reticle, fixed inverted `readOnly` action blocking, escaped dynamic HTML interpolation, and corrected countdown ring CSS class collision.
-- **CSP & Hygiene:** Kept `connect-src 'self'` for local WASM fetches, updated `.gitignore` for local tool directories and archives, and removed stale doc references.
+- **Documentation Accuracy:** Corrected stale PBKDF2/character-pool references (#65), aligned `README.md` positioning to human-controlled offline credential authority for AI agents, and replaced absolute security claims with verifiable statements.
+
+### Changed
+- **Workspace & Version:** Consolidated Rust crates into a workspace `Cargo.toml`/`Cargo.lock` (#54) and bumped version to `1.1.0` (Android `versionCode 4`).
 
 ---
 

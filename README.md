@@ -1,6 +1,8 @@
 # ZenV
 
-**Offline password, key, and capability authority for Android and Web.**
+**Human-controlled offline credential authority for AI agents.**
+
+Derive passwords and cryptographic keys locally. Grant AI agents short-lived, scoped SSH access under human control, without relying on a cloud vault or distributing permanent credentials.
 
 [![CI](https://github.com/ashroxy/zenv/actions/workflows/ci.yml/badge.svg)](https://github.com/ashroxy/zenv/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/ashroxy/zenv/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/ashroxy/zenv/actions/workflows/deploy-pages.yml)
@@ -8,7 +10,7 @@
 [![Stars](https://img.shields.io/github/stars/ashroxy/zenv?style=flat-square)](https://github.com/ashroxy/zenv/stargazers)
 [![Forks](https://img.shields.io/github/forks/ashroxy/zenv?style=flat-square)](https://github.com/ashroxy/zenv/forks)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-white?style=flat-square)](LICENSE)
-[![Network](https://img.shields.io/badge/Android%20INTERNET-ABSENT-4ade80?style=flat-square)](#offline--airgap-proof)
+[![Network](https://img.shields.io/badge/Android%20INTERNET-ABSENT-4ade80?style=flat-square)](#android-network-isolation--verification)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-1d76db?style=flat-square)](CONTRIBUTING.md)
 
 * **Live Web App:** [ashroxy.github.io/zenv](https://ashroxy.github.io/zenv/)
@@ -21,34 +23,36 @@
 
 ---
 
-## What Is ZenV (In Plain English)?
+## Why ZenV?
 
-Most password managers work like a locked filing cabinet: they store all your passwords in one file and sync that file to a server. If you use AI coding tools or scripts on your laptop, you also end up pasting long-lived SSH keys and `.env` tokens onto your hard drive.
+Giving local AI coding agents or scripts standing SSH keys and long-lived `.env` tokens widens the blast radius if an agent is steered by prompt injection, runs an unintended command, or leaks local files.
 
-**ZenV flips that model:**
+**ZenV separates credential authority from the agent's workspace:**
 
-1. **You remember one master passphrase.** ZenV uses math (`Argon2id` / `PBKDF2` + `HKDF`) to calculate your website passwords, SSH keys, Age encryption keys, and 2FA codes on demand—so plaintext passwords never sit on disk.
-2. **Your phone acts as a temporary pass issuer.** Instead of giving a local AI agent or CLI script a permanent SSH key, ZenV issues a **15-minute OpenSSH certificate** locked to a single command. Your main authority key never leaves the vault.
-3. **Zero cloud, zero internet permission.** The Android release build omits `android.permission.INTERNET` completely, so the operating system blocks any network socket at the kernel level.
+1. **Short-lived, scoped SSH access (`Auth -> Leases` & `agentd`).** Instead of handing an agent a permanent SSH key, issue a time-limited (`5m` / `15m` / `1h` / `24h`) `ssh-ed25519-cert-v01@openssh.com` certificate with optional `force-command` restrictions. OpenSSH (`sshd`) enforces expiry and command scope at authentication.
+2. **Local key and password derivation.** A single master passphrase derives website passwords, OpenSSH Ed25519 keypairs, Age X25519 identities, and RFC 6238 TOTP codes locally (`Argon2id` / `PBKDF2` + `HKDF`) — no cloud vault is required.
+3. **Verifiable Android network isolation.** The Android release APK omits `android.permission.INTERNET`, so Android blocks direct network sockets opened by the app.
+
+**Who is ZenV for?** Individual developers, homelab owners, and security-minded builders who run AI coding agents against personal or staging hosts and want explicit, time-limited authorization instead of standing keys.
 
 ---
 
-## Everyday Uses
+## Core Capabilities
 
-* **Everyday Website & App Logins (`Vault` & `Gen`)**
-  Generate unique passwords with per-site rules (length, symbols, numbers, rotation counter). Revealed passwords auto-hide after **30 seconds**, and copied passwords wipe from the clipboard after **60 seconds**.
+* **Short-Lived SSH Leases for Agents (`Auth -> Leases`)**
+  Issue expiring (`5m` / `15m` / `1h` / `24h`) `ssh-ed25519-cert-v01@openssh.com` certificates with optional `force-command` restrictions, plus signed Merkle-DAG receipt logs verified by `agentd`.
 * **Developer Keys (`Auth -> Identity`)**
   Derive deterministic **OpenSSH Ed25519** keypairs, **Age X25519** (`age1...`) encryption identities, and **RFC 6238 TOTP** 2FA codes from one `Argon2id` root in Rust/WASM.
-* **Safe Access for Local AI Agents & Scripts (`Auth -> Leases`)**
-  Issue short-lived (`5m` / `15m` / `1h` / `24h`) `ssh-ed25519-cert-v01@openssh.com` certificates with optional `force-command` restrictions. OpenSSH (`sshd`) enforces expiry and command scope automatically.
-* **Family / Multi-Device Backup (`Auth -> Recovery`)**
-  Generate **2-of-3 Ed25519-signed recovery shares** wrapping a random recovery key (`GF(256)` Shamir Secret Sharing). Any 2 shares recover your policy capsule—without ever splitting your raw `Argon2id` root.
+* **Website & App Passwords (`Vault` & `Gen`)**
+  Secondary capability: derive unique passwords with per-site rules (length, symbols, numbers, rotation counter). Revealed passwords auto-hide after **30 seconds**, and copied passwords schedule best-effort clipboard clearing after **60 seconds**.
+* **Multi-Device Backup & Recovery (`Auth -> Recovery`)**
+  Generate **2-of-3 Ed25519-signed recovery shares** wrapping a random recovery key (`GF(256)` Shamir Secret Sharing) to protect saved vault recipes without splitting the raw `Argon2id` root.
 
 ---
 
 ## How ZenV Compares
 
-| Feature | **ZenV (v2)** | **LessPass** | **KeePassDX** | **Bitwarden** |
+| Feature | **ZenV (v1.1)** | **LessPass** | **KeePassDX** | **Bitwarden** |
 | :--- | :--- | :--- | :--- | :--- |
 | **Internet / Cloud Server** | None (`INTERNET` omitted in release) | Optional Python sync server | None (local `.kdbx` file) | Cloud or self-hosted server |
 | **Password Core** | `Argon2id` (`zenv-core`) + `600k PBKDF2-SHA512` (`Vault`) | `100k PBKDF2-SHA256` | `Argon2id` / `AES-KDF` | `PBKDF2` / `Argon2id` |
@@ -65,20 +69,25 @@ Lost a device? See [Recovery and backups](docs/recovery-and-backups.md).
 
 ## Release & Security Status
 
-- **Latest release vs. `main`:** The latest downloadable Android APK is **[`v1.0.2`](https://github.com/ashroxy/zenv/releases/latest)**. Newer capability-lease, Merkle-DAG receipt, `agentd` CLI, and Access Console updates are currently on `main` ahead of the next tagged release.
-- **Hosted web vs. Android APK:** The Android release APK omits `android.permission.INTERNET` at the OS level. The hosted web app on GitHub Pages runs inside a browser and trusts the page origin/CDN serving it, even though production CSP blocks third-party connections (`connect-src 'self'`).
+- **Latest release vs. `main`:** Preparing **`v1.1.0`** (previous downloadable release: [`v1.0.2`](https://github.com/ashroxy/zenv/releases/latest)).
+- **Trust boundaries by component:**
+  - **Android release APK:** Omits `android.permission.INTERNET` so Android blocks direct network access by the app. The device and other apps can still be online.
+  - **Hosted web app (GitHub Pages):** Runs inside a browser and trusts the page origin/CDN serving it, even though production CSP sets `connect-src 'self'` for local WASM loading.
+  - **`agentd` local daemon:** Runs on your workstation's loopback interface and trusts the local OS, user account, and SSH configuration.
+- **Persistent state:** Custom per-site recipe settings (length, charset, rotation counter) and encrypted `.cvx` backups are stored locally inside an encrypted vault/file.
 - **Audit status:** ZenV has automated unit, Rust, Clippy, and manifest tests, but has **not yet undergone an independent third-party security audit**. Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 - **Test vectors:** Inputs, parameters and outputs of the password and key derivation are in [docs/test-vectors.md](docs/test-vectors.md), each with the command that checks it.
+- **Threat model:** See [ZenV's threat model](docs/threat-model.md) for what each distribution protects, SSH certificate expiry limits (expiry does not kill an already-open session), and residual risks.
 
 ---
 
-## Offline & Airgap Proof
+## Android Network Isolation & Verification
 
 For a step-by-step walkthrough, see the [Android APK installation and verification guide](docs/android-install.md).
 
-![ZenV Airgap Proof: Zero INTERNET Permission and Recovery](assets/zenv-airgap.gif)
+![ZenV Overview: Android INTERNET Permission Absent and Recovery](assets/zenv-airgap.gif)
 
-ZenV enforces offline operation across four independent layers:
+ZenV applies local isolation and verification across four layers (see [docs/threat-model.md](docs/threat-model.md) for remaining risks):
 
 | Layer | How It Works | Verification |
 | :--- | :--- | :--- |
