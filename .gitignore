@@ -70,7 +70,4 @@ demo-video/
 Thumbs.db
 
 # Rust build outputs
-core/target/
-core-wasm/target/
-core-jni/target/
-agentd/target/
+/target/

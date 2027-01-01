@@ -56,9 +56,9 @@ jobs:
                 ];
 
             const swocNote = [
-              'For **Social Winter of Code (SWoC)** participants: you are welcome to start working and open your pull request early, and PRs will be merged once the official coding period begins (**1 January 2027**) so your work counts toward your score.',
+              'For **Social Winter of Code 2027 (SWoC27)** participants: the coding period is live! Link your issue with `Closes #N` in the PR description so it gets labeled cleanly (`Easy` / `Medium` / `Hard`) and reviewed for points.',
               '',
-              'Before then, please make sure your pull request is ready and verified — and if you find ZenV useful, consider giving the repository a star.',
+              'Before review, make sure your PR is verified and up to date with `main` — and if you find ZenV useful, consider giving the repository a star.',
             ];
 
             const body = [

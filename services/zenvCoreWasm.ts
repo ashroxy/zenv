@@ -58,19 +58,46 @@ export interface VerifyAttenuatedLeaseResult {
   depth: number;
 }
 
+export interface PasswordPolicy {
+  length: number;
+  lowercase: boolean;
+  uppercase: boolean;
+  numbers: boolean;
+  special: boolean;
+  version: number;
+}
+
+/** An opened recovery capsule. */
+export interface PolicyCapsule {
+  relying_party_id: string;
+  account_hint: string;
+  password_policy: PasswordPolicy;
+  rotation_epoch: number;
+  /** The profile in the salt of a v2 password, `null` for a v1 one. */
+  profile_id: string | null;
+}
+
+export interface SealedCapsule {
+  stable_id: number[];
+  nonce: number[];
+  ciphertext: number[];
+}
+
+export interface RecoveryShare {
+  recovery_set_id: number[];
+  threshold: number;
+  total_shares: number;
+  participant_id: number;
+  share_generation_epoch: number;
+  commitment_hash: number[];
+  share_bytes: number[];
+  issuer_pk: number[];
+  issuer_signature: number[];
+}
+
 export interface RecoveryBundleResult {
-  sealed_capsule: unknown;
-  shares: Array<{
-    recovery_set_id: number[];
-    threshold: number;
-    total_shares: number;
-    participant_id: number;
-    share_generation_epoch: number;
-    commitment_hash: number[];
-    share_bytes: number[];
-    issuer_pk: number[];
-    issuer_signature: number[];
-  }>;
+  sealed_capsule: SealedCapsule;
+  shares: RecoveryShare[];
 }
 
 export interface SignedEvent {
@@ -275,16 +302,14 @@ export const coreCreateRecoveryBundle = (params: {
   threshold: number;
   total_shares: number;
   share_epoch: number;
+  policy?: PasswordPolicy;
+  profile_id?: string;
 }) => callCoreRpc<RecoveryBundleResult>({ op: 'create_recovery_bundle', ...params });
 
 export const coreRecoverFromShares = (params: {
-  sealed_capsule: unknown;
-  shares: RecoveryBundleResult['shares'];
-}) =>
-  callCoreRpc<{ relying_party_id: string; account_hint: string; rotation_epoch: number }>({
-    op: 'recover_from_shares',
-    ...params,
-  });
+  sealed_capsule: SealedCapsule;
+  shares: RecoveryShare[];
+}) => callCoreRpc<PolicyCapsule>({ op: 'recover_from_shares', ...params });
 
 export const coreAppendReceiptEvent = (params: {
   master_secret: string;

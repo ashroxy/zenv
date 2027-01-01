@@ -1,32 +1,53 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 ashroxy
 import React, { useState } from 'react';
-import { Check, Copy, Lock, RefreshCw, Shield } from '../Icons';
+import { Check, Copy, Download, Lock, RefreshCw, Shield } from '../Icons';
+import type { PasswordRecipe } from '../../types';
+import { capsuleContents, compareWithVault, exportCapsule, openCapsule } from '../../services/recovery';
 import {
   coreCreateRecoveryBundle,
   coreGeneratePqKeypair,
   coreHybridOpenPq,
   coreHybridSealPq,
-  coreRecoverFromShares,
+  type PolicyCapsule,
   type PqHybridEnvelope,
   type PqHybridKeypair,
   type RecoveryBundleResult,
 } from '../../services/zenvCoreWasm';
 
 interface RecoveryPanelProps {
+  recipes: PasswordRecipe[];
+  profileId: string;
+  /** Without the Master Key, no recipes doesn't mean that there are none. */
+  locked: boolean;
   onError: (msg: string | null) => void;
   onRecordEvent?: (payload: Record<string, unknown>) => Promise<void> | void;
 }
 
+const SUCCESS_CLS = 'text-[var(--status-success-text)] bg-[var(--status-success-bg)] border-[var(--status-success-border)]';
+const WARNING_CLS = 'text-[var(--status-warning-text)] bg-[var(--status-warning-bg)] border-[var(--status-warning-border)]';
 const LABEL_CLS = 'block text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-1.5';
 
-const RecoveryPanel: React.FC<RecoveryPanelProps> = ({ onError }) => {
+const nameOf = (service: string, username: string) => `${service} · ${username}`;
+
+const classesOf = ({ password_policy: p }: PolicyCapsule) =>
+  [p.lowercase && 'a-z', p.uppercase && 'A-Z', p.numbers && '0-9', p.special && 'symbols'].filter(Boolean).join(', ');
+
+const RecoveryPanel: React.FC<RecoveryPanelProps> = ({ recipes, profileId, locked, onError }) => {
+  const [recipeId, setRecipeId] = useState('');
   const [threshold, setThreshold] = useState(2);
   const [totalShares, setTotalShares] = useState(3);
-  const [bundle, setBundle] = useState<RecoveryBundleResult | null>(null);
-  const [recoveredSummary, setRecoveredSummary] = useState<string | null>(null);
+  const [bundle, setBundle] = useState<(RecoveryBundleResult & { name: string }) | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const [capsuleText, setCapsuleText] = useState('');
+  const [sharesText, setSharesText] = useState('');
+  const [opened, setOpened] = useState<PolicyCapsule | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+
+  const recipe = recipes.find((r) => r.id === recipeId) ?? recipes[0];
+  const comparison = opened && (recipe || !locked) ? compareWithVault(opened, recipes, profileId) : null;
 
   const [pqKeypair, setPqKeypair] = useState<PqHybridKeypair | null>(null);
   const [pqNote, setPqNote] = useState('zenv-emergency-recovery-capsule-v2');
@@ -35,19 +56,22 @@ const RecoveryPanel: React.FC<RecoveryPanelProps> = ({ onError }) => {
   const [pqBusy, setPqBusy] = useState(false);
 
   const handleGenerate = async () => {
+    if (!recipe) return;
     onError(null);
-    setRecoveredSummary(null);
     setBusy(true);
     try {
       const res = await coreCreateRecoveryBundle({
-        relying_party_id: 'zenv-authority',
-        account_hint: 'primary',
-        rotation_epoch: 1,
+        ...capsuleContents(recipe, profileId),
         threshold,
         total_shares: totalShares,
         share_epoch: 1,
       });
-      setBundle(res);
+      setBundle({ ...res, name: nameOf(recipe.serviceName, recipe.username) });
+      setCapsuleText(exportCapsule(res.sealed_capsule));
+      // Shares of an earlier set don't open the new capsule.
+      setSharesText('');
+      setOpened(null);
+      setTestError(null);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Failed to create recovery shares.');
     } finally {
@@ -55,32 +79,50 @@ const RecoveryPanel: React.FC<RecoveryPanelProps> = ({ onError }) => {
     }
   };
 
-  const handleVerifyRecovery = async () => {
-    if (!bundle || bundle.shares.length === 0) return;
-    onError(null);
+  const handleTestRecovery = async () => {
+    setOpened(null);
+    setTestError(null);
+    setBusy(true);
     try {
-      const targetThreshold = bundle.shares[0]?.threshold ?? threshold;
-      const capsule = await coreRecoverFromShares({
-        sealed_capsule: bundle.sealed_capsule,
-        shares: bundle.shares.slice(0, targetThreshold),
-      });
-      setRecoveredSummary(
-        `Verified & unsealed: ${capsule.relying_party_id} (${capsule.account_hint}, epoch ${capsule.rotation_epoch})`,
-      );
+      setOpened(await openCapsule(capsuleText, sharesText));
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Recovery verification failed.');
+      setTestError(err instanceof Error ? err.message : 'The capsule could not be opened.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const copyShare = async (idx: number, share: RecoveryBundleResult['shares'][number]) => {
+  const copy = async (id: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(share));
-      setCopiedIdx(idx);
-      window.setTimeout(() => setCopiedIdx(null), 1800);
+      await navigator.clipboard.writeText(text);
+      setCopied(id);
+      window.setTimeout(() => setCopied(null), 1800);
     } catch {
       onError('Clipboard unavailable.');
     }
   };
+
+  const downloadCapsule = (sealed: RecoveryBundleResult['sealed_capsule']) => {
+    const url = URL.createObjectURL(new Blob([exportCapsule(sealed)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    // The name doesn't say what is inside: that is encrypted for a reason.
+    a.download = `Zenv_recovery_capsule_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const copyButton = (id: string, label: string, text: () => string) => (
+    <button
+      type="button"
+      onClick={() => void copy(id, text())}
+      aria-label={`Copy ${label}`}
+      className="btn-secondary h-8 px-2.5 text-xs flex items-center gap-1.5"
+    >
+      {copied === id ? <Check size={12} /> : <Copy size={12} />}
+      <span>Copy</span>
+    </button>
+  );
 
   const handleGeneratePq = async () => {
     onError(null);
@@ -140,8 +182,31 @@ const RecoveryPanel: React.FC<RecoveryPanelProps> = ({ onError }) => {
         <div>
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">Threshold Recovery Wrapping</h3>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Splits a random wrapping key across signed GF(256) shares without exporting the Argon2id root
+            Seals a saved recipe in a capsule and splits its random key across signed GF(256) shares. Your Master Key
+            isn't in it, so the password still needs that.
           </p>
+        </div>
+
+        <div>
+          <label htmlFor="recovery-recipe" className={LABEL_CLS}>Saved recipe</label>
+          {recipe ? (
+            <select
+              id="recovery-recipe"
+              value={recipe.id}
+              onChange={(e) => setRecipeId(e.target.value)}
+              className="input-field h-9 w-full px-3 text-sm"
+            >
+              {recipes.map((r) => (
+                <option key={r.id} value={r.id}>{nameOf(r.serviceName, r.username)}</option>
+              ))}
+            </select>
+          ) : (
+            <p id="recovery-recipe" className="text-xs text-[var(--text-secondary)]">
+              {locked
+                ? 'Enter your Master Key above to choose one.'
+                : 'Nothing is saved in this profile yet. Save a recipe in the Generator first.'}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -176,7 +241,7 @@ const RecoveryPanel: React.FC<RecoveryPanelProps> = ({ onError }) => {
         <button
           type="button"
           onClick={() => void handleGenerate()}
-          disabled={busy}
+          disabled={busy || !recipe}
           className="btn-primary w-full h-9 font-semibold text-sm flex items-center justify-center gap-2 tabular-nums"
         >
           {busy && <RefreshCw size={15} className="animate-spin" />}
@@ -186,44 +251,99 @@ const RecoveryPanel: React.FC<RecoveryPanelProps> = ({ onError }) => {
 
       {bundle && (
         <div className="surface-card p-5 space-y-3 animate-fade-in">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-mono tabular-nums text-[var(--text-secondary)]">
-              {bundle.shares.length} signed shares generated
-            </span>
-            <button
-              type="button"
-              onClick={() => void handleVerifyRecovery()}
-              className="btn-primary h-9 px-3 text-xs font-medium tabular-nums"
-            >
-              Test {threshold}-of-{totalShares} Recovery
-            </button>
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--text-primary)] break-words">Recovery set for {bundle.name}</h3>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5 tabular-nums">
+              Keep the capsule yourself and hand out the shares. Any {bundle.shares[0]?.threshold} of
+              the {bundle.shares.length} open it. Without the capsule the shares open nothing.
+            </p>
           </div>
 
-          {recoveredSummary && (
-            <p className="text-xs font-mono tabular-nums text-[var(--status-success-text)] bg-[var(--status-success-bg)] border border-[var(--status-success-border)] p-3 rounded-[var(--radius-md)]">
-              {recoveredSummary}
-            </p>
-          )}
-
           <div className="space-y-2">
-            {bundle.shares.map((share, idx) => (
-              <div key={share.participant_id} className="inset-well flex items-center justify-between px-3 py-2">
-                <span className="text-xs font-mono tabular-nums text-[var(--text-primary)]">
-                  Share #{share.participant_id} &middot; commit {share.commitment_hash.slice(0, 4).join('')}
-                </span>
+            <div className="inset-well flex items-center justify-between gap-2 px-3 py-2">
+              <span className="text-xs font-mono text-[var(--text-primary)]">Sealed capsule</span>
+              <span className="flex gap-1.5">
                 <button
                   type="button"
-                  onClick={() => void copyShare(idx, share)}
+                  onClick={() => downloadCapsule(bundle.sealed_capsule)}
+                  aria-label="Save the sealed capsule as a file"
                   className="btn-secondary h-8 px-2.5 text-xs flex items-center gap-1.5"
                 >
-                  {copiedIdx === idx ? <Check size={12} /> : <Copy size={12} />}
-                  <span>JSON</span>
+                  <Download size={12} />
+                  <span>File</span>
                 </button>
+                {copyButton('capsule', 'the sealed capsule', () => exportCapsule(bundle.sealed_capsule))}
+              </span>
+            </div>
+            {bundle.shares.map((share) => (
+              <div key={share.participant_id} className="inset-well flex items-center justify-between gap-2 px-3 py-2">
+                <span className="text-xs font-mono tabular-nums text-[var(--text-primary)]">Share #{share.participant_id}</span>
+                {copyButton(`share-${share.participant_id}`, `share #${share.participant_id}`, () => JSON.stringify(share))}
               </div>
             ))}
           </div>
         </div>
       )}
+
+      <div className="surface-card p-5 space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">Test Recovery</h3>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            Opens a capsule with the shares you paste, as it would be done in an emergency
+          </p>
+        </div>
+        <div>
+          <label htmlFor="recovery-capsule" className={LABEL_CLS}>Sealed capsule</label>
+          <textarea
+            id="recovery-capsule"
+            rows={2}
+            value={capsuleText}
+            onChange={(e) => setCapsuleText(e.target.value)}
+            spellCheck={false}
+            className="input-field w-full p-2.5 text-xs font-mono"
+          />
+        </div>
+        <div>
+          <label htmlFor="recovery-shares" className={LABEL_CLS}>Shares, one after the other</label>
+          <textarea
+            id="recovery-shares"
+            rows={4}
+            value={sharesText}
+            onChange={(e) => setSharesText(e.target.value)}
+            spellCheck={false}
+            className="input-field w-full p-2.5 text-xs font-mono"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleTestRecovery()}
+          disabled={busy || !capsuleText.trim() || !sharesText.trim()}
+          className="btn-primary w-full h-9 text-sm font-semibold"
+        >
+          Open Capsule
+        </button>
+
+        {testError && (
+          <p role="alert" className="text-xs text-[var(--status-danger-text)] bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] p-3 rounded-[var(--radius-md)]">
+            {testError}
+          </p>
+        )}
+        {opened && (
+          <div role="status" className={`text-xs border p-3 rounded-[var(--radius-md)] space-y-1 break-words ${comparison?.state === 'changed' ? WARNING_CLS : SUCCESS_CLS}`}>
+            <p className="font-semibold">{nameOf(opened.relying_party_id, opened.account_hint)}</p>
+            <p className="font-mono tabular-nums">
+              counter {opened.rotation_epoch}, {opened.password_policy.length} characters: {classesOf(opened)}
+            </p>
+            <p>
+              {comparison === null && 'Unlock the vault to compare it with the saved recipe.'}
+              {comparison?.state === 'same' && 'Same as the saved recipe, so it gives the same password.'}
+              {comparison?.state === 'not-saved' && 'This recipe is not saved in this vault.'}
+              {comparison?.state === 'changed' &&
+                `The saved recipe is different now (${comparison.fields.join(', ')}). This capsule gives the password from before.`}
+            </p>
+          </div>
+        )}
+      </div>
       </div>
 
       <div className="surface-card p-5 space-y-4">

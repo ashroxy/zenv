@@ -8,7 +8,7 @@ This document describes the security model, responsibilities, and procedures for
 
 1. **Zero‑Knowledge Architecture**
    - Passwords are never stored in plaintext or encrypted form on disk
-   - All credentials are derived deterministically from the master key using PBKDF2‑HMAC‑SHA256
+   - All credentials are derived deterministically from the master key using PBKDF2-HMAC-SHA512 (600,000 iterations by default in v2; 100,000 in legacy v1)
    - No secrets pass through the air unless the user enters them manually
 
 2. **Offline Enforced by the OS**
@@ -123,7 +123,7 @@ The project runs automated security verification through `npm run verify`:
 
 1. **TypeScript Typecheck** (`tsc --noEmit`)
 2. **ESLint** (code style and potential security issues)
-3. **Vitest** (77 unit tests across crypto, storage, clipboard, and WASM bindings)
+3. **Vitest** (80 unit tests across crypto, storage, clipboard, and WASM bindings)
 4. **Production Build** (bundle analysis for secrets)
 5. **No Secrets Scan** (regex scan of distribution artifacts)
 6. **No Remote Assets Check** (verifies zero CDN URLs in source and bundle)
@@ -190,7 +190,7 @@ The project runs automated security verification through `npm run verify`:
 - [ ] All user inputs validated against strict schemas
 - [ ] Sensitive data auto‑wiped from memory and clipboard
 - [ ] Encryption uses non‑extractable keys where possible
-- [ ] Password derivation uses high iteration count (100k)
+- [ ] Password derivation uses high iteration count (600,000 by default in v2; 100,000 in legacy v1)
 - [ ] Legacy vaults remain compatible but are deprecated
 - [ ] All security findings are documented and tracked
 - [ ] Security testing is integrated into the CI/CD pipeline

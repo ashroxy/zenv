@@ -5,7 +5,7 @@ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::ZenvError;
 use crate::kdf::SecretKey;
@@ -36,6 +36,10 @@ pub struct PolicyCapsule {
     /// Encrypted storage slot for third-party issued TOTP secrets that cannot be derived.
     pub imported_secret: Option<Vec<u8>>,
     pub tombstone: bool,
+    /// The profile whose id is in the salt of a v2 password. `None` for a v1
+    /// password, which has no profile in it, and in capsules from before this.
+    #[serde(default)]
+    pub profile_id: Option<String>,
 }
 
 impl Drop for PolicyCapsule {
@@ -91,6 +95,18 @@ pub fn seal_capsule(capsule: &PolicyCapsule, key: &SecretKey) -> Result<SealedCa
     })
 }
 
+/// postcard stores no field names, so `serde(default)` can't fill in what an
+/// older capsule doesn't have: it just ends where the tag of `profile_id` would
+/// be. A zero there means `None`.
+fn decode_capsule(plaintext: &[u8]) -> Result<PolicyCapsule, postcard::Error> {
+    postcard::from_bytes(plaintext).or_else(|_| {
+        let mut padded = Zeroizing::new(Vec::with_capacity(plaintext.len() + 1));
+        padded.extend_from_slice(plaintext);
+        padded.push(0);
+        postcard::from_bytes(&padded)
+    })
+}
+
 /// Opens and authenticates a sealed policy capsule, verifying its `stable_id` matches AAD.
 pub fn open_capsule(sealed: &SealedCapsule, key: &SecretKey) -> Result<PolicyCapsule, ZenvError> {
     let cipher = XChaCha20Poly1305::new(key.as_bytes().into());
@@ -105,8 +121,8 @@ pub fn open_capsule(sealed: &SealedCapsule, key: &SecretKey) -> Result<PolicyCap
         )
         .map_err(|_| ZenvError::CryptoFailure("open-capsule"))?;
 
-    let decoded = postcard::from_bytes::<PolicyCapsule>(&plaintext)
-        .map_err(|_| ZenvError::Encoding("deserialize capsule"));
+    let decoded =
+        decode_capsule(&plaintext).map_err(|_| ZenvError::Encoding("deserialize capsule"));
     plaintext.zeroize();
 
     let capsule = decoded?;

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Upload, Trash2, Lock, ArrowRight, Check, AlertTriangle, User, FileText, Moon, Sun } from './Icons';
 import type { PasswordRecipe, UserProfile } from '../types';
-import { exportData, buildBackupFileName } from '../services/storageService';
+import { adoptRecipes, exportData, buildBackupFileName } from '../services/storageService';
 import { encryptExport, decryptImport } from '../services/cryptoUtils';
 import { parseBackupDocument } from '../services/schema';
 import { MAX_BACKUP_BYTES } from '../services/limits';
@@ -87,7 +87,7 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
     try {
         // No artificial delay: PBKDF2 at 310k iterations dominates and the
         // button already shows a spinner.
-        const raw = exportData(recipes);
+        const raw = exportData(recipes, currentUser.id);
         const encrypted = await encryptExport(raw, passphrase);
 
         // The profile name reaches a native filesystem API as a path segment.
@@ -196,13 +196,20 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
             // Schema-validate instead of trusting the shape. The old code
             // checked `Array.isArray(parsed.data)` only, so a hand-edited file
             // could inject arbitrary objects into the vault.
-            const { recipes: imported, rejected } = parseBackupDocument(JSON.parse(decrypted));
+            const backup = parseBackupDocument(JSON.parse(decrypted));
+            const { rejected } = backup;
+            const { recipes: imported, unknownOrigin } = adoptRecipes(backup, currentUser.id, recipes);
 
             onImport(imported, rejected);
             report(
               `Restored ${imported.length} ${imported.length === 1 ? 'item' : 'items'}` +
-              (rejected > 0 ? `, skipped ${rejected} invalid.` : '.'),
-              rejected > 0,
+              (rejected > 0 ? `, skipped ${rejected} invalid.` : '.') +
+              // Said out loud: a wrong password that looks right is worse.
+              (unknownOrigin > 0
+                ? ` This older backup doesn't say which profile it was made in. If it wasn't this one, ` +
+                  `${unknownOrigin} of the passwords ${unknownOrigin === 1 ? 'is' : 'are'} different now.`
+                : ''),
+              rejected > 0 || unknownOrigin > 0,
             );
             setPassphrase('');
             setSelectedFile(null);

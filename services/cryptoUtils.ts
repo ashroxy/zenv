@@ -264,8 +264,8 @@ export const buildSalt = ({ serviceName, username, profileId }: SaltInput): Uint
  * Unbiased byte -> index mapping via rejection sampling.
  *
  * `byte % size` is non-uniform whenever `256 % size !== 0`; with the full
- * 94-character pool the skew between the most and least likely characters is
- * ~37%. Rejecting the ragged tail removes the bias entirely.
+ * 88-character pool, some indices occur three times and others twice among
+ * the 256 byte values. Rejecting the ragged tail removes the bias entirely.
  */
 class ByteCursor {
   private index = 0;
@@ -304,8 +304,8 @@ const expand = async (prf: ArrayBuffer, byteLength: number, info: string): Promi
 
 /**
  * Byte budget: 2 bytes per character covers the worst-case rejection rate for
- * every pool size in use (worst acceptance probability is 188/256 = 0.734 for
- * the 94-character pool, i.e. 1.36 bytes/char), plus slack for the reserved
+ * every pool size in use (acceptance probability is always greater than 1/2;
+ * for the full 88-character pool it is 176/256 = 0.6875), plus slack for the reserved
  * class slots.
  */
 const byteBudget = (length: number): number => length * 2 + 32;

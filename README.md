@@ -4,8 +4,12 @@
 
 [![CI](https://github.com/ashroxy/zenv/actions/workflows/ci.yml/badge.svg)](https://github.com/ashroxy/zenv/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/ashroxy/zenv/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/ashroxy/zenv/actions/workflows/deploy-pages.yml)
+[![Release](https://img.shields.io/github/v/release/ashroxy/zenv?style=flat-square)](https://github.com/ashroxy/zenv/releases/latest)
+[![Stars](https://img.shields.io/github/stars/ashroxy/zenv?style=flat-square)](https://github.com/ashroxy/zenv/stargazers)
+[![Forks](https://img.shields.io/github/forks/ashroxy/zenv?style=flat-square)](https://github.com/ashroxy/zenv/forks)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-white?style=flat-square)](LICENSE)
 [![Network](https://img.shields.io/badge/Android%20INTERNET-ABSENT-4ade80?style=flat-square)](#offline--airgap-proof)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-1d76db?style=flat-square)](CONTRIBUTING.md)
 
 * **Live Web App:** [ashroxy.github.io/zenv](https://ashroxy.github.io/zenv/)
 * **Android APK:** [GitHub Releases](https://github.com/ashroxy/zenv/releases/latest)
@@ -55,6 +59,8 @@ Most password managers work like a locked filing cabinet: they store all your pa
 
 > **Honest note on state:** If you customize a site's length, symbol rules, or rotation epoch, those *non-secret parameters* are stored locally in an encrypted capsule (or `.cvx` backup). ZenV only works purely from memory when using default parameters; if you customize rules, keep an encrypted backup or recovery shares.
 
+Lost a device? See [Recovery and backups](docs/recovery-and-backups.md).
+
 ---
 
 ## Release & Security Status
@@ -63,10 +69,13 @@ Most password managers work like a locked filing cabinet: they store all your pa
 - **Hosted web vs. Android APK:** The Android release APK omits `android.permission.INTERNET` at the OS level. The hosted web app on GitHub Pages runs inside a browser and trusts the page origin/CDN serving it, even though production CSP blocks third-party connections (`connect-src 'self'`).
 - **Audit status:** ZenV has automated unit, Rust, Clippy, and manifest tests, but has **not yet undergone an independent third-party security audit**. Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 - **Threat model:** See [ZenV's threat model](docs/threat-model.md) for what each distribution protects and where those protections end.
+- **Test vectors:** Inputs, parameters and outputs of the password and key derivation are in [docs/test-vectors.md](docs/test-vectors.md), each with the command that checks it.
 
 ---
 
 ## Offline & Airgap Proof
+
+For a step-by-step walkthrough, see the [Android APK installation and verification guide](docs/android-install.md).
 
 ![ZenV Airgap Proof: Zero INTERNET Permission and Recovery](assets/zenv-airgap.gif)
 
@@ -113,6 +122,11 @@ zenv/
 └── scripts/               # Build-time security assertions (no secrets, no remote assets, manifests)
 ```
 
+
+## agentd CLI and local daemon
+
+See the [agentd CLI and local daemon guide](agentd/README.md) for subcommands, flags, exit behavior, and the loopback HTTP API.
+
 ---
 
 ## Build & Verify
@@ -120,7 +134,14 @@ zenv/
 ### Web & WASM
 ```bash
 npm install
-npm run verify      # typecheck + eslint + 77 vitest tests + production build + security checks
+npm run verify      # typecheck + eslint + 80 vitest tests + production build + security checks
+```
+
+#### Opt-in Playwright E2E Smoke Test
+Playwright is kept out of `package.json` dependencies so Android and F-Droid builds never pull browser binaries. To run the Console smoke test against `vite preview` (desktop `1440x900` and mobile `390x844`):
+```bash
+npm install --no-save playwright && npx playwright install chromium
+npm run build && npm run test:e2e
 ```
 
 ### Rust Core (`zenv-core`)

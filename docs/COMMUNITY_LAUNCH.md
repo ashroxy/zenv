@@ -35,7 +35,7 @@ To solve this, I built **ZenV**—a free, open-source, airgapped password and id
 Instead of storing passwords on disk, ZenV calculates credentials mathematically on the fly:
 ```
 Master Key + Salt("zenv:v2:{profile}:{service}:{username}:{counter}")
-  → PBKDF2-HMAC-SHA256 (100,000 iterations)
+  → PBKDF2-HMAC-SHA512 (600,000 iterations by default in v2)
   → Uniform Rejection Sampling
   → Derived Password
 ```
@@ -72,7 +72,7 @@ Hi r/fossdroid,
 I built **ZenV**, a lightweight, fully open-source Android password manager that requires zero internet access:
 
 - **True Airgap:** Compiled with zero network permissions (no `android.permission.INTERNET`). The Android OS prevents it from ever making a network request.
-- **Stateless:** It derives passwords mathematically on the fly (PBKDF2-HMAC-SHA256 with 100k iterations and uniform rejection sampling) rather than storing passwords in a vault database.
+- **Stateless:** It derives passwords mathematically on the fly (PBKDF2-HMAC-SHA512 with 600,000 iterations by default and uniform rejection sampling in v2) rather than storing passwords in a vault database.
 - **Obtainium Ready:** You can add the GitHub repo URL directly into Obtainium to track and auto-update release APKs.
 - **F-Droid / IzzyOnDroid:** Fastlane metadata and reproducible builds are ready in the repository.
 

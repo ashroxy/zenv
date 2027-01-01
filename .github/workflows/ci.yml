@@ -33,13 +33,11 @@ jobs:
 
       - name: Build zenv-wasm and run Rust checks
         run: |
-          cargo test --manifest-path core/Cargo.toml
-          cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
-          cargo test --manifest-path agentd/Cargo.toml
-          cargo clippy --manifest-path agentd/Cargo.toml --all-targets -- -D warnings
-          cargo build --manifest-path core-wasm/Cargo.toml --target wasm32-unknown-unknown --release
+          cargo test
+          cargo clippy --all-targets -- -D warnings
+          cargo build -p zenv-wasm --target wasm32-unknown-unknown --release
           mkdir -p public
-          cp core-wasm/target/wasm32-unknown-unknown/release/zenv_wasm.wasm public/zenv_wasm.wasm
+          cp target/wasm32-unknown-unknown/release/zenv_wasm.wasm public/zenv_wasm.wasm
 
       - name: Install dependencies
         run: npm ci

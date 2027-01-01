@@ -77,23 +77,35 @@ let receiptEvents: SignedEvent[] = [];
 let recordQueue: Promise<void> = Promise.resolve();
 let sessionGeneration = 0;
 
+/**
+ * Stops a pass whose key was changed or locked away since `gen`. It would
+ * belong to the old key, with no log left to note it in.
+ */
+function assertSameSession(gen: number): void {
+  if (gen !== sessionGeneration) {
+    throw new Error('The Master Key changed while this pass was being signed. Sign it again.');
+  }
+}
+
 function enqueueReceipt(
-  fn: (gen: number) => Promise<string | null>,
+  gen: number,
+  fn: () => Promise<string | null>,
 ): Promise<string | null> {
-  const gen = sessionGeneration;
   let resultId: string | null = null;
   const task = recordQueue.then(async () => {
     if (!masterKey || gen !== sessionGeneration) return;
-    resultId = await fn(gen);
+    resultId = await fn();
   });
   recordQueue = task.catch(() => {});
   return task.then(() => resultId);
 }
 
+/** Signs `payload` into the log of session `gen`, or nowhere if that is over. */
 async function appendSignedEvent(
+  gen: number,
   payload: Record<string, unknown>,
 ): Promise<string | null> {
-  return enqueueReceipt(async (gen) => {
+  return enqueueReceipt(gen, async () => {
     if (receiptEvents.length === 0) {
       const nowUnix = Math.floor(Date.now() / 1000);
       const genesisProbe = await coreIssueLease({
@@ -168,6 +180,7 @@ export function createZenvBridge(): ZenvCoreBridge {
       if (!masterKey) {
         throw new Error('Enter your Master Key in the Console header to sign a pass.');
       }
+      const gen = sessionGeneration;
       const nowUnix = Math.floor(Date.now() / 1000);
       const { plan_hash_hex: planHashHex } = await coreComputePlanHash({
         target: input.audience,
@@ -175,6 +188,7 @@ export function createZenvBridge(): ZenvCoreBridge {
         command: input.command,
         args_canonical: input.argsCanonical,
       });
+      assertSameSession(gen);
 
       const issued = await coreIssueLease({
         master_secret: masterKey,
@@ -205,11 +219,11 @@ export function createZenvBridge(): ZenvCoreBridge {
         });
       }
 
-      const eventId = await appendSignedEvent({ LeaseIssued: { lease: issued.lease } });
+      const eventId = await appendSignedEvent(gen, { LeaseIssued: { lease: issued.lease } });
       const lastLink = chain.links[chain.links.length - 1];
       const leaseId = (issued.lease as { lease_id?: number[] }).lease_id;
       if (lastLink && leaseId) {
-        await appendSignedEvent({
+        await appendSignedEvent(gen, {
           LeaseAttenuated: {
             lease_id: leaseId,
             depth: chain.links.length,
@@ -218,6 +232,7 @@ export function createZenvBridge(): ZenvCoreBridge {
           },
         });
       }
+      assertSameSession(gen);
 
       return {
         leaseIdHex: issued.lease_id_hex,
@@ -248,7 +263,7 @@ export function createZenvBridge(): ZenvCoreBridge {
     async revokeEpoch(reason) {
       authorityEpoch += 1;
       const eventId = masterKey
-        ? await appendSignedEvent({
+        ? await appendSignedEvent(sessionGeneration, {
             EpochBumped: {
               authority_scope: 'zenv-commit',
               new_epoch: authorityEpoch,

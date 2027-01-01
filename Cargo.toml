@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["core", "core-wasm", "core-jni", "agentd"]
+# zenv-wasm and zenv-jni are made for wasm32 and Android, so they are only built
+# when asked for with `-p`. Building zenv-wasm together with the others would also
+# turn on getrandom's `custom` feature for all of them.
+default-members = ["core", "agentd"]

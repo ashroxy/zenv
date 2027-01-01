@@ -2,6 +2,8 @@
 // Copyright (c) 2026 ashroxy
 
 use ed25519_dalek::SigningKey;
+use hkdf::Hkdf;
+use sha2::{Digest, Sha256};
 use zenv_core::capsule::{open_capsule, seal_capsule, CredentialKind, PolicyCapsule};
 use zenv_core::error::ZenvError;
 use zenv_core::kdf::{derive_child_key, derive_root, DerivationPath, KdfParams};
@@ -159,6 +161,151 @@ fn ssh_age_and_totp_vectors_are_deterministic_and_spec_compliant() {
     assert_eq!(compute_totp(&derived_totp, 1_700_000_000, 30, 6).unwrap().len(), 6);
 }
 
+// The vector_* tests hold the values published in docs/test-vectors.md. If one of them
+// changes, existing users get other passwords and keys from the same passphrase.
+const VECTOR_SITE: DerivationPath = DerivationPath::Password {
+    relying_party: "example.org",
+    account: "alice",
+    epoch: 1,
+};
+
+#[test]
+fn vector_argon2id_root() {
+    let root_hex = |prf: Option<&[u8]>, params| {
+        let root = derive_root(b"correct horse battery staple", prf, params).unwrap();
+        hex::encode(root.as_bytes())
+    };
+
+    assert_eq!(
+        hex::encode(Sha256::digest(b"zenv/v2/argon2id-root")),
+        "cdfd12f164e8ce7f33f022d5e37c659988fa1c3544b95af6e7f37823bdfd2f32"
+    );
+    assert_eq!(
+        KdfParams::default(),
+        KdfParams {
+            memory_kib: 65_536,
+            iterations: 3,
+            parallelism: 1,
+        }
+    );
+    assert_eq!(
+        root_hex(None, KdfParams::default()),
+        "2a739513ecb6fd44a05934f0631acd7bf0e5caf5d1f842079877ddd88100f58c"
+    );
+    assert_eq!(
+        root_hex(None, fast_kdf()),
+        "383abe923e1f70f766221b8f6316f65d4566962de5dba55e6aa2a47159082034"
+    );
+    assert_eq!(
+        root_hex(Some(b"yubikey-prf-32b"), fast_kdf()),
+        "cdbe546907e10da3fa1092745872fd0a239c3444e560db186e7e90f879ffb5de"
+    );
+}
+
+#[test]
+fn vector_hkdf_tree() {
+    let root = derive_root(b"correct horse battery staple", None, fast_kdf()).unwrap();
+    let key_hex = |path| hex::encode(derive_child_key(&root, path).unwrap().as_bytes());
+
+    // Expanding the documented info bytes by hand has to give the same key.
+    let info = "0000000a7a656e762f76322f7077\
+                0000000b6578616d706c652e6f7267\
+                00000005616c696365\
+                00000001";
+    let mut okm = [0u8; 32];
+    Hkdf::<Sha256>::from_prk(root.as_bytes())
+        .unwrap()
+        .expand(&hex::decode(info).unwrap(), &mut okm)
+        .unwrap();
+    assert_eq!(hex::encode(okm), key_hex(VECTOR_SITE));
+
+    assert_eq!(
+        key_hex(VECTOR_SITE),
+        "acd6cccdcc072ab3ef3f4726e40453815cabd75afe0ab1628b84fdab13f4cc83"
+    );
+    assert_eq!(
+        key_hex(DerivationPath::SshEd25519 {
+            label: "github",
+            epoch: 1,
+        }),
+        "a878adaf9471cb202000deebe683eeb929104afd0c19bf1ec5df9d50d502e1c9"
+    );
+    assert_eq!(
+        key_hex(DerivationPath::AgeX25519 {
+            label: "backups",
+            epoch: 1,
+        }),
+        "48be3650c4e23cbc5236815c25ed036b2ced5d6b69a82721bb713f5a6632bea9"
+    );
+    assert_eq!(
+        key_hex(DerivationPath::VaultCapsule { scope: "main" }),
+        "4e15519b8e6d8026d37ea81e910e3d0ac6dbc28c48b91c9619eba32b7fab4a0a"
+    );
+    assert_eq!(
+        key_hex(DerivationPath::SshAuthorityCa {
+            scope: "prod-ssh",
+            epoch: 1,
+        }),
+        "78dc1fef312c4df8d4636b83234f9268fd6a3d4881bb147b4a095ea2c363d4d2"
+    );
+    assert_eq!(
+        hex::encode(derive_totp_secret(&root, "GitLab", "ashroxy", 1).unwrap()),
+        "89de120b621dc468185f0250aa55f83f10ecad35"
+    );
+}
+
+#[test]
+fn vector_core_passwords() {
+    let site_key = |params| {
+        let root = derive_root(b"correct horse battery staple", None, params).unwrap();
+        derive_child_key(&root, VECTOR_SITE).unwrap()
+    };
+    let twenty = PasswordPolicy::default();
+    let pin = PasswordPolicy {
+        length: 6,
+        lowercase: false,
+        uppercase: false,
+        special: false,
+        ..twenty
+    };
+
+    assert_eq!(
+        project_password(&site_key(KdfParams::default()), twenty).unwrap(),
+        "b416-}Qt6s8o8Q.D6]Up"
+    );
+    assert_eq!(
+        project_password(&site_key(fast_kdf()), twenty).unwrap(),
+        "k}&>Q1Y{HMNX@KHb@4k("
+    );
+    assert_eq!(project_password(&site_key(fast_kdf()), pin).unwrap(), "912542");
+}
+
+#[test]
+fn vector_ssh_age_and_totp() {
+    let root = derive_root(b"correct horse battery staple", None, fast_kdf()).unwrap();
+
+    let ssh = derive_ssh_ed25519(&root, "github", 1).unwrap();
+    assert_eq!(
+        ssh.public_openssh,
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOCodqCDJjVOou+j7IwLTakMeDTZGOrmmEg/GP5A0BaD zenv:github:e1"
+    );
+    assert_eq!(
+        ssh.fingerprint_sha256,
+        "SHA256:I+4+Rdt7iKHXXUVBNmZBkFmRwlXA90bPp3m+AQ5RcWA"
+    );
+    assert_eq!(
+        derive_authority_ca_public_key(&root, "prod-ssh", 1).unwrap(),
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKloG7gGiUVtHsUXbu3wnHAHMXnKj8DA38sq6dNf4cR0 zenv-ca:prod-ssh:e1"
+    );
+    assert_eq!(
+        derive_age_x25519(&root, "backups", 1).unwrap().public_recipient,
+        "age1ztk7avc0058252ay7nxqqwqxqfh388xt44frtmuy6044xfp5svlsm4ersk"
+    );
+
+    let totp = derive_totp_secret(&root, "GitLab", "ashroxy", 1).unwrap();
+    assert_eq!(compute_totp(&totp, 1_700_000_000, 30, 6).unwrap(), "019218");
+}
+
 #[test]
 fn capsule_aad_prevents_cross_slot_relocation() {
     let root = derive_root(b"correct horse battery staple", None, fast_kdf()).unwrap();
@@ -174,6 +321,7 @@ fn capsule_aad_prevents_cross_slot_relocation() {
         passkey_credential_id: None,
         imported_secret: None,
         tombstone: false,
+        profile_id: None,
     };
 
     let mut sealed = seal_capsule(&capsule, &cap_key).unwrap();
@@ -240,6 +388,7 @@ fn crdt_log_preserves_competing_rotations_and_rejects_revoked_device() {
             passkey_credential_id: None,
             imported_secret: None,
             tombstone: false,
+            profile_id: None,
         },
         &cap_key,
     )
@@ -255,6 +404,7 @@ fn crdt_log_preserves_competing_rotations_and_rejects_revoked_device() {
             passkey_credential_id: None,
             imported_secret: None,
             tombstone: false,
+            profile_id: None,
         },
         &cap_key,
     )
@@ -311,6 +461,7 @@ fn crdt_log_preserves_competing_rotations_and_rejects_revoked_device() {
             passkey_credential_id: None,
             imported_secret: None,
             tombstone: false,
+            profile_id: None,
         },
         &cap_key,
     )
@@ -461,6 +612,7 @@ fn threshold_recovery_reconstructs_wrapping_key_and_rejects_tampering() {
         passkey_credential_id: None,
         imported_secret: Some(b"totp-seed-123".to_vec()),
         tombstone: false,
+        profile_id: None,
     };
 
     let bundle = create_recovery_bundle(&capsule, 2, 3, 1, &phone_key).unwrap();
