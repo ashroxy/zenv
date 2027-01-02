@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Reproducible WASM Check:** `npm run verify:reproducible-wasm` builds `zenv-wasm` twice and compares the SHA-256 of both files, also in CI. `docs/reproducible-wasm.md` explains what changes the file and how to check the hosted one (#78).
+- **Caller-supplied lease keys:** the `issue_lease` RPC accepts an optional `subject_public_key_hex` and then returns no private key (#95).
 
 ---
 

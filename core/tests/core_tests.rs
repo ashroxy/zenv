@@ -1462,3 +1462,74 @@ fn rpc_session_cache_reuses_root_and_lock_session_clears_it() {
         after_lock["data"]["public_openssh"]
     );
 }
+
+fn issue_lease_rpc(subject_public_key_hex: Option<&str>) -> serde_json::Value {
+    let mut req = serde_json::json!({
+        "op": "issue_lease",
+        "master_secret": "correct horse battery staple",
+        "authority_scope": "prod-ssh",
+        "authority_epoch": 1,
+        "audience": "bastion.internal",
+        "scope": "deploy",
+        "ttl_secs": 600,
+        "now_unix": 1_700_000_000u64,
+        "memory_kib": 64,
+        "iterations": 1
+    });
+    if let Some(key) = subject_public_key_hex {
+        req["subject_public_key_hex"] = key.into();
+    }
+    serde_json::from_str(&zenv_core::rpc::dispatch(&req.to_string())).unwrap()
+}
+
+#[test]
+fn issue_lease_certifies_a_caller_supplied_public_key_without_a_private_key() {
+    let public_key = test_key(41).verifying_key().to_bytes();
+    let resp = issue_lease_rpc(Some(&hex::encode(public_key)));
+
+    assert_eq!(resp["ok"], true);
+    assert!(resp["data"].get("subject_signing_key_hex").is_none());
+    assert_eq!(
+        resp["data"]["lease"]["subject_public_key"],
+        serde_json::json!(public_key)
+    );
+}
+
+#[test]
+fn issue_lease_without_a_public_key_returns_the_matching_private_key() {
+    let resp = issue_lease_rpc(None);
+
+    assert_eq!(resp["ok"], true);
+    let mut seed = [0u8; 32];
+    hex::decode_to_slice(
+        resp["data"]["subject_signing_key_hex"].as_str().unwrap(),
+        &mut seed,
+    )
+    .unwrap();
+    assert_eq!(
+        resp["data"]["lease"]["subject_public_key"],
+        serde_json::json!(SigningKey::from_bytes(&seed).verifying_key().to_bytes())
+    );
+}
+
+#[test]
+fn issue_lease_rejects_an_invalid_caller_supplied_public_key() {
+    // Neutral element: a valid curve point of small order.
+    let small_order = format!("01{}", "00".repeat(31));
+    // y = 2 has no matching x, so this is not a point on the curve.
+    let off_curve = format!("02{}", "00".repeat(31));
+    let bad_keys = [
+        String::new(),
+        "zz".repeat(32),
+        "ab".repeat(31),
+        "ab".repeat(33),
+        small_order,
+        off_curve,
+    ];
+
+    for key in &bad_keys {
+        let resp = issue_lease_rpc(Some(key));
+        assert_eq!(resp["ok"], false, "accepted {key:?}");
+        assert!(resp.get("data").is_none_or(serde_json::Value::is_null));
+    }
+}
