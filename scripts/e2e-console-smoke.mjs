@@ -155,6 +155,11 @@ async function runDesktopFlow(browser, baseUrl) {
       undefined,
       { timeout: 10000 },
     );
+    await page.waitForFunction(
+      () => Boolean(window.__zenvCore?.isUnlocked?.()),
+      undefined,
+      { timeout: 10000 },
+    );
     const lockBtnText = await page.textContent('#zenvKeyBtn');
     assert(lockBtnText?.trim() === 'Lock', `Expected Lock button, got: ${lockBtnText}`);
 
@@ -166,12 +171,21 @@ async function runDesktopFlow(browser, baseUrl) {
     assert(capText?.trim() === 'read-only', `Expected #capRO "read-only", got: ${capText}`);
 
     await page.click('#issueBtn');
-    await page.waitForTimeout(1000);
     await page.click('#appNav button[data-view="passes"]');
     await page.waitForSelector('#view-passes.on', { state: 'visible', timeout: 15000 });
     await assertNoHorizontalOverflow(page, 'desktop console passes (1440x900)');
 
-    await page.locator('#board .pass').first().waitFor({ state: 'visible', timeout: 5000 });
+    // Check for toasts (issuePass may have failed silently via WASM core)
+    const toasts = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.toast')).map(t => t.textContent?.trim())
+    );
+    console.log('e2e toasts after issue:', JSON.stringify(toasts));
+
+    // Wait for issuePass (async via WASM core) to add a new read-only pass
+    await page.locator('#board .pass .st.ro').first().waitFor({ state: 'visible', timeout: 10000 });
+    const roPass = page.locator('#board .pass').first();
+    await roPass.waitFor({ state: 'visible', timeout: 5000 });
+    await roPass.locator('[data-do="use"]').click();
 
     await page.click('#appNav button[data-view="log"]');
     await page.waitForSelector('#view-log.on', { state: 'visible', timeout: 5000 });
@@ -180,11 +194,16 @@ async function runDesktopFlow(browser, baseUrl) {
     const entryCount = await page.locator('#logList .entry').count();
     assert(entryCount > 0, 'Expected at least one log entry on desktop');
 
+    const roLogEntry = page.locator('#logList .entry').first();
+    const roOutcome = roLogEntry.locator('.outcome').first();
+    await roOutcome.waitFor({ state: 'visible', timeout: 10000 });
+    const roOutcomeText = await roOutcome.textContent();
+    assert(
+      roOutcomeText && roOutcomeText.includes('Failed') && roOutcomeText.includes('exit 126'),
+      `Expected read-only mutating use outcome "Failed · exit 126", got: ${roOutcomeText}`,
+    );
+
     // 4. One-Time pass burn: switch to One-Time, turn off Read-Only, issue & use
-    const coreAvailable = await page.evaluate(() => Boolean(window.__zenvCore));
-    if (!coreAvailable) {
-      console.log('e2e:console-smoke: skipping WASM-dependent flow (no local zenv_wasm.wasm)');
-    } else {
     await page.click('#appNav button[data-view="approve"]');
     await page.waitForSelector('#view-approve.on', { state: 'visible', timeout: 5000 });
     await page.click('#modes button[data-mode="oneshot"]');
@@ -195,8 +214,6 @@ async function runDesktopFlow(browser, baseUrl) {
     );
 
     await page.click('#issueBtn');
-    await page.waitForTimeout(1000);
-    await page.click('#appNav button[data-view="passes"]');
     await page.waitForSelector('#view-passes.on', { state: 'visible', timeout: 15000 });
 
     const oneshotPass = page.locator('#board .pass[data-mode="oneshot"]').first();
@@ -229,10 +246,7 @@ async function runDesktopFlow(browser, baseUrl) {
     await page.waitForFunction(
       () => {
         const v = document.querySelector('#logList .entry [data-verdict]');
-        return Boolean(v && v.textContent && (
-          v.textContent.includes('Merkle-DAG valid') ||
-          v.textContent.includes('Seeded preview row')
-        ));
+        return Boolean(v && v.textContent && v.textContent.includes('Merkle-DAG valid'));
       },
       undefined,
       { timeout: 15000 },
@@ -247,7 +261,6 @@ async function runDesktopFlow(browser, baseUrl) {
     );
     const unlockBtnText = await page.textContent('#zenvKeyBtn');
     assert(unlockBtnText?.trim() === 'Unlock', `Expected Unlock button after lock, got: ${unlockBtnText}`);
-    }
 
     assert(errors.length === 0, `Console/page errors on desktop:\n${errors.join('\n')}`);
   } finally {
@@ -272,12 +285,10 @@ async function runMobileOverflowCheck(browser, baseUrl) {
     await assertNoHorizontalOverflow(page, 'mobile console approve (390x844)');
 
     await page.click('#appNav button[data-view="passes"]');
-    await page.waitForTimeout(500);
     await page.waitForSelector('#view-passes.on', { state: 'visible', timeout: 15000 });
     await assertNoHorizontalOverflow(page, 'mobile console passes (390x844)');
 
     await page.click('#appNav button[data-view="log"]');
-    await page.waitForTimeout(500);
     await page.waitForSelector('#view-log.on', { state: 'visible', timeout: 15000 });
     await assertNoHorizontalOverflow(page, 'mobile console log (390x844)');
 
@@ -305,12 +316,10 @@ async function runNarrowMobileOverflowCheck(browser, baseUrl) {
     await assertControlsReachable(page, 'narrow mobile console approve (375x812)');
 
     await page.click('#appNav button[data-view="passes"]');
-    await page.waitForTimeout(500);
     await page.waitForSelector('#view-passes.on', { state: 'visible', timeout: 15000 });
     await assertNoHorizontalOverflow(page, 'narrow mobile console passes (375x812)');
 
     await page.click('#appNav button[data-view="log"]');
-    await page.waitForTimeout(500);
     await page.waitForSelector('#view-log.on', { state: 'visible', timeout: 15000 });
     await assertNoHorizontalOverflow(page, 'narrow mobile console log (375x812)');
 
