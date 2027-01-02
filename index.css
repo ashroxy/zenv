@@ -306,6 +306,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -418,7 +423,6 @@
     color: var(--text-muted);
   }
   .input-field:focus {
-    outline: none;
     border-color: var(--border-strong);
   }
 

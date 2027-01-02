@@ -9,6 +9,7 @@ import { generateDeterministicPassword, MasterKeyTooWeakError } from '../service
 import { isDuplicateOf, recipeDerivationVersion } from '../services/passwordGenerator';
 import { MAX_NOTES_LENGTH, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH, MAX_COUNTER } from '../services/limits';
 import { copySecret } from '../services/clipboard';
+import { useModalDialog } from '../hooks/useModalDialog';
 
 interface ModalProps {
     isOpen: boolean;
@@ -86,14 +87,7 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
         if (decryptKey) setDecryptedPassword('');
     }, [decryptKey]);
 
-    useEffect(() => {
-        if (!isOpen) return;
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [isOpen, onClose]);
+    const dialogRef = useModalDialog(isOpen, onClose);
 
     if (!isOpen) return null;
 
@@ -191,6 +185,8 @@ const EditAccountModal: React.FC<ModalProps> = ({ isOpen, onClose, onSave, initi
     return (
         <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/75 animate-fade-in">
             <div
+                ref={dialogRef}
+                tabIndex={-1}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="edit-account-modal-title"
