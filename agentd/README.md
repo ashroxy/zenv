@@ -62,6 +62,16 @@ Read a JSON array of signed receipt events from required `--receipt <path>`. A v
 zenv-agentd verify-receipt --receipt receipt.json
 ```
 
+### `policy explain`
+
+Print a human-readable summary of an `IssuedLease` or `AttenuatedLease` JSON file from required `--chain <path>`. Displays target host, principal, effective command prefix, `read_only` flag, delegation depth (`used / max`), expiry timestamp (UNIX and ISO-8601 UTC), issuer epoch, and caveats that are not enforced automatically (such as active SSH sessions persisting past expiry).
+
+This command inspects declared policy fields without verifying signatures or revocation state; run `zenv-agentd verify` for cryptographic validation.
+
+```sh
+zenv-agentd policy explain --chain delegated.json
+```
+
 ### `serve`
 
 Start the loopback HTTP/1.1 JSON daemon. Optional: `--port <u16>` (7482), `--epoch <u32>` (1), `--max-requests <usize>` (unlimited). Startup prints the listening address and epoch. A limit of zero binds, prints the banner, then exits.
