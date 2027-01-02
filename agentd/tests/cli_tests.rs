@@ -11,8 +11,8 @@ use ed25519_dalek::SigningKey;
 use serde_json::{json, Value};
 use zenv_core::kdf::SecretKey;
 use zenv_core::lease::{
-    attenuate_lease, compute_plan_hash, issue_capability_lease, AttenuatedLease,
-    CapabilityCaveat, LeaseCredentialType, LeaseRequest,
+    attenuate_lease, compute_plan_hash, issue_capability_lease, AttenuatedLease, CapabilityCaveat,
+    LeaseCredentialType, LeaseRequest,
 };
 use zenv_core::log::{EventPayload, SignedEvent};
 
@@ -350,7 +350,11 @@ fn verify_receipt_accepts_valid_bundle_and_rejects_tampered_bundle() {
     .unwrap();
 
     let ok_out = Command::new(bin_path())
-        .args(["verify-receipt", "--receipt", receipt_path.to_str().unwrap()])
+        .args([
+            "verify-receipt",
+            "--receipt",
+            receipt_path.to_str().unwrap(),
+        ])
         .output()
         .expect("failed to run verify-receipt");
 
@@ -714,7 +718,15 @@ fn send_http_request(addr: &str, method: &str, path: &str, body: Option<&Value>)
 #[test]
 fn serve_daemon_handles_health_request_and_verify_endpoints() {
     let mut child = Command::new(bin_path())
-        .args(["serve", "--port", "0", "--epoch", "1", "--max-requests", "4"])
+        .args([
+            "serve",
+            "--port",
+            "0",
+            "--epoch",
+            "1",
+            "--max-requests",
+            "4",
+        ])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -838,4 +850,194 @@ fn serve_daemon_handles_health_request_and_verify_endpoints() {
         "daemon exited with failure: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+#[test]
+fn request_rejects_invalid_zero_and_overflow_ttl() {
+    for bad_ttl in ["0", "-10", "abc", "18446744073709551616"] {
+        let output = Command::new(bin_path())
+            .args([
+                "request",
+                "--target",
+                "prod-bastion",
+                "--principal",
+                "deploy",
+                "--command",
+                "git",
+                "--ttl",
+                bad_ttl,
+            ])
+            .output()
+            .expect("failed to run request");
+        assert!(
+            !output.status.success(),
+            "expected failure for --ttl {bad_ttl}"
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("--ttl"),
+            "stderr for --ttl {bad_ttl} missing flag context: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn subcommands_reject_empty_or_whitespace_command() {
+    for bad_cmd in ["", "   \t "] {
+        let plan_out = Command::new(bin_path())
+            .args([
+                "plan-hash",
+                "--target",
+                "prod-bastion",
+                "--principal",
+                "deploy",
+                "--command",
+                bad_cmd,
+            ])
+            .output()
+            .expect("failed to run plan-hash");
+        assert!(
+            !plan_out.status.success(),
+            "expected plan-hash failure for --command {bad_cmd:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&plan_out.stderr).contains("--command"),
+            "plan-hash stderr should mention --command"
+        );
+
+        let req_out = Command::new(bin_path())
+            .args([
+                "request",
+                "--target",
+                "prod-bastion",
+                "--principal",
+                "deploy",
+                "--command",
+                bad_cmd,
+            ])
+            .output()
+            .expect("failed to run request");
+        assert!(
+            !req_out.status.success(),
+            "expected request failure for --command {bad_cmd:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&req_out.stderr).contains("--command"),
+            "request stderr should mention --command"
+        );
+    }
+}
+
+#[test]
+fn attenuate_rejects_truncated_and_non_hex_keys() {
+    let now = 1_700_000_000u64;
+    let root_secret = SecretKey::from_bytes([41u8; 32]);
+    let agent_key = test_signing_key(42);
+    let valid_key_hex = hex::encode(agent_key.to_bytes());
+    let valid_pk_hex = hex::encode(agent_key.verifying_key().to_bytes());
+
+    let req = LeaseRequest {
+        lease_id: [1u8; 16],
+        requester_device_id: [2u8; 32],
+        subject_public_key: agent_key.verifying_key().to_bytes(),
+        credential_type: LeaseCredentialType::AgentCapabilityToken,
+        audience: "bastion.internal".into(),
+        scope: "deploy".into(),
+        requested_ttl_secs: 600,
+        force_command: None,
+        plan_hash_hex: None,
+    };
+    let root_lease = issue_capability_lease(&root_secret, "prod-ssh", 1, &req, now).unwrap();
+    let root_path = temp_file("neg_keys_root.json");
+    fs::write(&root_path, serde_json::to_vec(&root_lease).unwrap()).unwrap();
+
+    let bad_key_cases = [
+        ("abcd", valid_pk_hex.as_str(), "--key-hex"),
+        ("zzzz", valid_pk_hex.as_str(), "--key-hex"),
+        (valid_key_hex.as_str(), "deadbeef", "--delegate-pk-hex"),
+        (
+            valid_key_hex.as_str(),
+            "not-hex-at-all!",
+            "--delegate-pk-hex",
+        ),
+    ];
+
+    for (key_hex, delegate_pk_hex, expected_flag) in bad_key_cases {
+        let out = Command::new(bin_path())
+            .args([
+                "attenuate",
+                "--chain",
+                root_path.to_str().unwrap(),
+                "--key-hex",
+                key_hex,
+                "--delegate-pk-hex",
+                delegate_pk_hex,
+                "--max-expires-at",
+                &(now + 300).to_string(),
+                "--now",
+                &(now + 10).to_string(),
+            ])
+            .output()
+            .expect("failed to run attenuate");
+        assert!(
+            !out.status.success(),
+            "expected failure for {expected_flag} ({key_hex}, {delegate_pk_hex})"
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains(expected_flag),
+            "stderr missing {expected_flag}: {stderr}"
+        );
+    }
+
+    let _ = fs::remove_file(root_path);
+}
+
+#[test]
+fn verify_rejects_invalid_expected_plan_hash_encoding_and_length() {
+    let now = 1_700_000_000u64;
+    let root_secret = SecretKey::from_bytes([51u8; 32]);
+    let agent_key = test_signing_key(52);
+    let req = LeaseRequest {
+        lease_id: [3u8; 16],
+        requester_device_id: [4u8; 32],
+        subject_public_key: agent_key.verifying_key().to_bytes(),
+        credential_type: LeaseCredentialType::AgentCapabilityToken,
+        audience: "bastion.internal".into(),
+        scope: "deploy".into(),
+        requested_ttl_secs: 600,
+        force_command: None,
+        plan_hash_hex: None,
+    };
+    let root_lease = issue_capability_lease(&root_secret, "prod-ssh", 1, &req, now).unwrap();
+    let root_path = temp_file("neg_hash_root.json");
+    fs::write(&root_path, serde_json::to_vec(&root_lease).unwrap()).unwrap();
+
+    for bad_hash in ["abcd", "g".repeat(64).as_str(), "00".repeat(31).as_str()] {
+        let out = Command::new(bin_path())
+            .args([
+                "verify",
+                "--chain",
+                root_path.to_str().unwrap(),
+                "--epoch",
+                "1",
+                "--now",
+                &(now + 10).to_string(),
+                "--expected-plan-hash",
+                bad_hash,
+            ])
+            .output()
+            .expect("failed to run verify");
+        assert!(
+            !out.status.success(),
+            "expected failure for --expected-plan-hash {bad_hash}"
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("--expected-plan-hash"),
+            "stderr missing --expected-plan-hash: {stderr}"
+        );
+    }
+
+    let _ = fs::remove_file(root_path);
 }
