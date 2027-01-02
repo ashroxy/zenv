@@ -137,8 +137,7 @@ See the [agentd CLI and local daemon guide](agentd/README.md) for subcommands, f
 
 For common WASM build and agentd setup issues, see the [Troubleshooting FAQ](docs/troubleshooting.md).
 
-For an end-to-end walkthrough...
-
+For an end-to-end walkthrough of issuing 15-minute OpenSSH certificates, configuring `sshd`, and verifying leases with `agentd`, see the [AI agent SSH lease quickstart](docs/ai-agent-ssh-quickstart.md).
 ---
 
 ## Build & Verify
