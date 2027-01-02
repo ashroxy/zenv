@@ -11,6 +11,9 @@ use zenv_core::error::ZenvError;
 use zenv_core::kdf::SecretKey;
 use zenv_core::password::PasswordPolicy;
 use zenv_core::rpc::dispatch;
+use ed25519_dalek::SigningKey;
+use zenv_core::capsule::PolicyCapsule;
+use zenv_core::recovery::{create_recovery_bundle, recover_capsule_from_shares, RecoveryBundle};
 
 #[test]
 fn a_capsule_from_before_the_profile_id_still_opens() {
@@ -103,4 +106,132 @@ fn a_recovery_bundle_can_carry_the_policy_of_a_recipe() {
     request["policy"]["length"] = 2.into();
     let refused: serde_json::Value = serde_json::from_str(&dispatch(&request.to_string())).unwrap();
     assert_eq!(refused["ok"], false);
+}
+
+
+fn recovery_fixture() -> (PolicyCapsule, SigningKey, RecoveryBundle) {
+    let capsule = PolicyCapsule {
+        stable_id: [42u8; 16],
+        relying_party_id: "github.com".into(),
+        account_hint: "alice".into(),
+        password_policy: PasswordPolicy::default(),
+        rotation_epoch: 3,
+        preferred_credential: CredentialKind::DerivedPassword,
+        passkey_credential_id: None,
+        imported_secret: None,
+        tombstone: false,
+        profile_id: None,
+    };
+    let issuer = SigningKey::from_bytes(&[7u8; 32]);
+    // 3-of-5, so "fewer than threshold" and "duplicate padded to threshold"
+    // are distinct from the 2-of-3 cases already covered in core_tests.rs.
+    let bundle = create_recovery_bundle(&capsule, 3, 5, 1, &issuer).unwrap();
+    (capsule, issuer, bundle)
+}
+
+#[test]
+fn exactly_threshold_shares_recover_the_capsule() {
+    let (capsule, issuer, bundle) = recovery_fixture();
+    let recovered = recover_capsule_from_shares(
+        &bundle.sealed_capsule,
+        &bundle.shares[..3],
+        Some(&issuer.verifying_key().to_bytes()),
+    )
+    .unwrap();
+    assert_eq!(recovered, capsule);
+}
+
+#[test]
+fn fewer_than_threshold_shares_fail_cleanly() {
+    let (_capsule, _issuer, bundle) = recovery_fixture();
+    // Two distinct, valid shares are still below the threshold of three.
+    assert_eq!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &bundle.shares[..2], None),
+        Err(ZenvError::InvalidRecoveryShare("insufficient shares"))
+    );
+    assert_eq!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &[], None),
+        Err(ZenvError::InvalidRecoveryShare("no shares provided"))
+    );
+}
+
+#[test]
+fn duplicate_participant_shares_cannot_pad_to_threshold() {
+    let (_capsule, _issuer, bundle) = recovery_fixture();
+    // Three entries, but only two distinct participants.
+    let padded = [
+        bundle.shares[0].clone(),
+        bundle.shares[0].clone(),
+        bundle.shares[1].clone(),
+    ];
+    assert_eq!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &padded, None),
+        Err(ZenvError::InvalidRecoveryShare(
+            "invalid or duplicate participant id"
+        ))
+    );
+}
+
+#[test]
+fn a_single_byte_flip_in_share_bytes_fails_signature_verification() {
+    let (_capsule, _issuer, bundle) = recovery_fixture();
+    let mut shares = bundle.shares[..3].to_vec();
+    shares[1].share_bytes[0] ^= 0x01;
+    assert_eq!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &shares, None),
+        Err(ZenvError::InvalidSignature)
+    );
+}
+
+#[test]
+fn a_single_byte_flip_in_the_commitment_hash_fails_cleanly() {
+    let (_capsule, _issuer, bundle) = recovery_fixture();
+
+    // Flip the same byte in every share so the set stays internally
+    // consistent; the commitment is part of the signed share body, so
+    // signature verification must reject it.
+    let mut shares = bundle.shares[..3].to_vec();
+    for share in &mut shares {
+        share.commitment_hash[0] ^= 0x01;
+    }
+    assert_eq!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &shares, None),
+        Err(ZenvError::InvalidSignature)
+    );
+
+    // Flipping it in only one share is a metadata mismatch instead.
+    let mut shares = bundle.shares[..3].to_vec();
+    shares[1].commitment_hash[0] ^= 0x01;
+    assert_eq!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &shares, None),
+        Err(ZenvError::InvalidRecoveryShare("share metadata mismatch"))
+    );
+}
+
+#[test]
+fn a_single_byte_flip_in_the_issuer_signature_fails_cleanly() {
+    let (_capsule, _issuer, bundle) = recovery_fixture();
+    let mut shares = bundle.shares[..3].to_vec();
+    shares[1].issuer_signature[0] ^= 0x01;
+    assert_eq!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &shares, None),
+        Err(ZenvError::InvalidSignature)
+    );
+}
+
+#[test]
+fn shares_mixed_from_two_recovery_sets_fail_cleanly() {
+    let (capsule, issuer, bundle) = recovery_fixture();
+    // Same capsule, issuer, threshold, total and epoch: only the recovery
+    // set (set id, commitment, share bytes) differs.
+    let other = create_recovery_bundle(&capsule, 3, 5, 1, &issuer).unwrap();
+    let mixed = [
+        bundle.shares[0].clone(),
+        other.shares[1].clone(),
+        bundle.shares[2].clone(),
+    ];
+    assert_eq!(
+        recover_capsule_from_shares(&bundle.sealed_capsule, &mixed, None),
+        Err(ZenvError::InvalidRecoveryShare("share metadata mismatch"))
+    );
 }
