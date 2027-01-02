@@ -5,11 +5,19 @@ Use a fresh Android device (Android 7.0/API 24 or newer) or a test profile with 
 ## 1. Download and inspect the APK
 
 1. On a computer, download the `.apk` asset from [ZenV's official GitHub Releases](https://github.com/ashroxy/zenv/releases/latest), not a source archive or debug build.
-2. Install Android SDK Build-Tools with the Android Studio SDK Manager. Run `aapt2` from the installed build-tools version (add its directory to `PATH`, or use the full executable path).
-3. Replace the example filename with the one you downloaded and inspect it:
+2. Download `SHA256SUMS.txt` from the same release. In the directory containing both files, run:
 
    ```bash
-   aapt2 dump permissions zenv-v1.0.2.apk
+   sha256sum --check SHA256SUMS.txt
+   ```
+
+   Confirm that the downloaded APK is listed with `OK` before continuing.
+
+3. Install Android SDK Build-Tools with the Android Studio SDK Manager. Run `aapt2` from the installed build-tools version (add its directory to `PATH`, or use the full executable path).
+4. Replace the example filename with the one you downloaded and inspect it:
+
+   ```bash
+   aapt2 dump permissions zenv-v1.1.0.apk
    ```
 
    The package should be `com.zenv.app`. Look through the permission list: `android.permission.INTERNET` must be **absent** for a release APK. `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE` are intentionally retained for backup export/import; Android may restrict storage access depending on its version. Other library permissions may also appear. If the dump fails or INTERNET is present, do not treat the APK as a verified offline release.
