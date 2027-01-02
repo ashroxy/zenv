@@ -40,7 +40,7 @@ From the repository root:
 
 ```bash
 cargo build --manifest-path core-wasm/Cargo.toml --target wasm32-unknown-unknown --release
-cp core-wasm/target/wasm32-unknown-unknown/release/zenv_wasm.wasm public/zenv_wasm.wasm
+cp target/wasm32-unknown-unknown/release/zenv_wasm.wasm public/zenv_wasm.wasm
 npm ci
 npm run build
 npx cap sync android
