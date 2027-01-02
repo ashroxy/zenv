@@ -28,6 +28,7 @@ SUBCOMMANDS:
   verify          Verify an attenuated lease chain and its effective caveats
   exec            Verify an attenuated lease chain and execute the authorized command
   verify-receipt  Verify a signed receipt event bundle
+  policy          Inspect lease policies in human-readable form
   serve           Run a local loopback HTTP/1.1 JSON policy daemon
 
 Run `zenv-agentd <SUBCOMMAND> --help` for subcommand options.";
@@ -82,6 +83,22 @@ const VERIFY_RECEIPT_HELP: &str = "\
 USAGE:
   zenv-agentd verify-receipt --receipt <path>";
 
+const POLICY_HELP: &str = "\
+USAGE:
+  zenv-agentd policy <ACTION> [OPTIONS]
+
+ACTIONS:
+  explain         Print a human-readable summary of a lease chain
+
+Run `zenv-agentd policy <ACTION> --help` for action options.";
+
+const POLICY_EXPLAIN_HELP: &str = "\
+USAGE:
+  zenv-agentd policy explain --chain <path>
+
+OPTIONS:
+  --chain <path>  Path to an IssuedLease or AttenuatedLease JSON file";
+
 const SERVE_HELP: &str = "\
 USAGE:
   zenv-agentd serve [--port <u16>] [--epoch <u32>] [--max-requests <usize>]
@@ -118,6 +135,7 @@ fn run() -> Result<(), String> {
         "verify" => cmd_verify(rest),
         "exec" => cmd_exec(rest),
         "verify-receipt" => cmd_verify_receipt(rest),
+        "policy" => cmd_policy(rest),
         "serve" => cmd_serve(rest),
         other => Err(format!("unknown subcommand '{other}' (try --help)")),
     }
@@ -632,6 +650,118 @@ pub(crate) fn authorize_chain_for_command(
         effective_caveat: effective,
         plan_hash_hex: expected_plan_hash,
     })
+}
+
+fn cmd_policy(args: &[String]) -> Result<(), String> {
+    let Some(action) = args.first().map(String::as_str) else {
+        eprintln!("{POLICY_HELP}");
+        process::exit(1);
+    };
+
+    if matches!(action, "--help" | "-h" | "help") {
+        println!("{POLICY_HELP}");
+        return Ok(());
+    }
+
+    let rest = &args[1..];
+    match action {
+        "explain" => cmd_policy_explain(rest),
+        other => Err(format!("unknown policy action '{other}' (try --help)")),
+    }
+}
+
+fn cmd_policy_explain(args: &[String]) -> Result<(), String> {
+    if wants_help(args) {
+        println!("{POLICY_EXPLAIN_HELP}");
+        return Ok(());
+    }
+
+    let mut chain_path = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--chain" => chain_path = Some(take_value(args, &mut i, "--chain")?),
+            flag => return Err(format!("unknown option '{flag}'")),
+        }
+        i += 1;
+    }
+
+    let chain_path = chain_path.ok_or("missing required --chain")?;
+    let chain = read_lease_chain(&chain_path)?;
+    print!("{}", format_policy_explanation(&chain));
+    Ok(())
+}
+
+fn format_policy_explanation(chain: &AttenuatedLease) -> String {
+    let mut target_host = chain.root.audience.as_str();
+    let mut command_prefix: Option<&str> = None;
+    let mut read_only = false;
+    let mut expires_at = chain.root.expires_at;
+    let mut max_depth = MAX_DELEGATION_DEPTH as usize;
+
+    for (idx, link) in chain.links.iter().enumerate() {
+        if let Some(ref aud) = link.caveat.allowed_audience {
+            target_host = aud.as_str();
+        }
+        if let Some(ref prefix) = link.caveat.allowed_command_prefix {
+            command_prefix = Some(prefix.as_str());
+        }
+        if link.caveat.read_only {
+            read_only = true;
+        }
+        expires_at = expires_at.min(link.caveat.max_expires_at);
+        let hop_limit = idx
+            .saturating_add(1)
+            .saturating_add(link.caveat.max_delegation_depth as usize);
+        max_depth = max_depth.min(hop_limit);
+    }
+
+    let depth_used = chain.links.len();
+    let prefix_display = command_prefix.unwrap_or("(unrestricted)");
+    let expiry_utc = format_unix_utc(expires_at);
+
+    format!(
+        "\
+Policy Summary
+  Target host      : {target_host}
+  Principal        : {principal}
+  Command prefix   : {prefix_display}
+  Read-only        : {read_only}
+  Delegation depth : {depth_used} / {max_depth}
+  Expires at       : {expires_at} ({expiry_utc})
+  Issuer epoch     : {epoch} (scope: {scope})
+
+Not enforced automatically:
+  - Active SSH sessions persist past expiry (OpenSSH validates certificates at authentication time only).
+  - This summary inspects declared fields only; run `zenv-agentd verify` to check signatures, expiry, and revocation epoch.
+",
+        principal = chain.root.scope,
+        epoch = chain.root.revocation_epoch,
+        scope = chain.root.authority_scope,
+    )
+}
+
+/// Formats a UNIX timestamp (seconds since 1970-01-01T00:00:00Z) as ISO-8601 UTC.
+fn format_unix_utc(unix_secs: u64) -> String {
+    let days = (unix_secs / 86_400) as i64;
+    let secs_of_day = unix_secs % 86_400;
+    let hour = secs_of_day / 3_600;
+    let minute = (secs_of_day % 3_600) / 60;
+    let second = secs_of_day % 60;
+
+    // Howard Hinnant's civil_from_days algorithm (proleptic Gregorian calendar).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(month <= 2);
+
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
 fn wants_help(args: &[String]) -> bool {

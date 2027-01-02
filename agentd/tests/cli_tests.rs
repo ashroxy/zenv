@@ -1041,3 +1041,116 @@ fn verify_rejects_invalid_expected_plan_hash_encoding_and_length() {
 
     let _ = fs::remove_file(root_path);
 }
+
+#[test]
+fn policy_explain_prints_summary_for_attenuated_chain_and_root_lease() {
+    let now = 1_700_000_000u64; // 2023-11-14T22:13:20Z
+    let root_secret = SecretKey::from_bytes([12u8; 32]);
+    let agent_key = test_signing_key(24);
+    let delegate_key = test_signing_key(36);
+
+    let req = LeaseRequest {
+        lease_id: [9u8; 16],
+        requester_device_id: [8u8; 32],
+        subject_public_key: agent_key.verifying_key().to_bytes(),
+        credential_type: LeaseCredentialType::SshCertificate,
+        audience: "staging.internal".into(),
+        scope: "deploy".into(),
+        requested_ttl_secs: 900,
+        force_command: None,
+        plan_hash_hex: None,
+    };
+    let root_lease = issue_capability_lease(&root_secret, "staging-ssh", 3, &req, now).unwrap();
+    let root_path = temp_file("policy_explain_root.json");
+    let chain_path = temp_file("policy_explain_chain.json");
+
+    fs::write(&root_path, serde_json::to_vec(&root_lease).unwrap()).unwrap();
+
+    let root_out = Command::new(bin_path())
+        .args(["policy", "explain", "--chain", root_path.to_str().unwrap()])
+        .output()
+        .expect("failed to run policy explain on root lease");
+    assert!(
+        root_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&root_out.stderr)
+    );
+    let root_stdout = String::from_utf8_lossy(&root_out.stdout);
+    assert!(root_stdout.contains("Target host      : staging.internal"));
+    assert!(root_stdout.contains("Principal        : deploy"));
+    assert!(root_stdout.contains("Command prefix   : (unrestricted)"));
+    assert!(root_stdout.contains("Read-only        : false"));
+    assert!(root_stdout.contains("Delegation depth : 0 / 16"));
+    assert!(root_stdout.contains("Expires at       : 1700000900 (2023-11-14T22:28:20Z)"));
+    assert!(root_stdout.contains("Issuer epoch     : 3 (scope: staging-ssh)"));
+    assert!(root_stdout.contains("Active SSH sessions persist past expiry"));
+
+    let base_chain = AttenuatedLease {
+        root: root_lease,
+        links: Vec::new(),
+    };
+    let attenuated = attenuate_lease(
+        &base_chain,
+        &agent_key.to_bytes(),
+        delegate_key.verifying_key().to_bytes(),
+        CapabilityCaveat {
+            allowed_audience: Some("staging.internal".into()),
+            allowed_command_prefix: Some("git status".into()),
+            plan_hash_hex: None,
+            read_only: true,
+            max_expires_at: now + 300,
+            max_delegation_depth: 2,
+        },
+        now + 10,
+    )
+    .unwrap();
+    fs::write(&chain_path, serde_json::to_vec(&attenuated).unwrap()).unwrap();
+
+    let chain_out = Command::new(bin_path())
+        .args(["policy", "explain", "--chain", chain_path.to_str().unwrap()])
+        .output()
+        .expect("failed to run policy explain on attenuated chain");
+    assert!(
+        chain_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&chain_out.stderr)
+    );
+    let chain_stdout = String::from_utf8_lossy(&chain_out.stdout);
+    assert!(chain_stdout.contains("Target host      : staging.internal"));
+    assert!(chain_stdout.contains("Principal        : deploy"));
+    assert!(chain_stdout.contains("Command prefix   : git status"));
+    assert!(chain_stdout.contains("Read-only        : true"));
+    assert!(chain_stdout.contains("Delegation depth : 1 / 3"));
+    assert!(chain_stdout.contains("Expires at       : 1700000300 (2023-11-14T22:18:20Z)"));
+    assert!(chain_stdout.contains("Issuer epoch     : 3 (scope: staging-ssh)"));
+    assert!(chain_stdout.contains("Active SSH sessions persist past expiry"));
+    assert!(chain_stdout.contains("zenv-agentd verify"));
+
+    let _ = fs::remove_file(&root_path);
+    let _ = fs::remove_file(&chain_path);
+}
+
+#[test]
+fn policy_explain_help_and_error_paths() {
+    for args in [
+        &["policy", "--help"][..],
+        &["policy", "explain", "--help"][..],
+    ] {
+        let out = Command::new(bin_path()).args(args).output().unwrap();
+        assert!(out.status.success(), "help failed for {args:?}");
+    }
+
+    let missing_chain = Command::new(bin_path())
+        .args(["policy", "explain"])
+        .output()
+        .unwrap();
+    assert!(!missing_chain.status.success());
+    assert!(String::from_utf8_lossy(&missing_chain.stderr).contains("missing required --chain"));
+
+    let bad_action = Command::new(bin_path())
+        .args(["policy", "bogus"])
+        .output()
+        .unwrap();
+    assert!(!bad_action.status.success());
+    assert!(String::from_utf8_lossy(&bad_action.stderr).contains("unknown policy action"));
+}
