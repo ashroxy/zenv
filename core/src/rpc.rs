@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 
-use ed25519_dalek::SigningKey;
+use ed25519_dalek::{SigningKey, VerifyingKey};
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
@@ -77,6 +77,10 @@ pub enum RpcRequest {
         force_command: Option<String>,
         #[serde(default)]
         plan_hash_hex: Option<String>,
+        /// Ed25519 public key to certify. When set, no private key is generated
+        /// or returned.
+        #[serde(default)]
+        subject_public_key_hex: Option<String>,
         now_unix: u64,
         memory_kib: Option<u32>,
         iterations: Option<u32>,
@@ -270,20 +274,31 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
             ttl_secs,
             force_command,
             plan_hash_hex,
+            subject_public_key_hex,
             now_unix,
             memory_kib,
             iterations,
         } => {
+            let supplied_key = subject_public_key_hex
+                .as_deref()
+                .map(decode_subject_public_key)
+                .transpose()?;
             let root = open_root(&master_secret, device_prf_hex.as_deref(), memory_kib, iterations)?;
             let ca_pub = derive_authority_ca_public_key(&root, &authority_scope, authority_epoch)?;
 
-            let mut eph_seed = [0u8; 32];
-            OsRng.fill_bytes(&mut eph_seed);
-            let eph_signing = SigningKey::from_bytes(&eph_seed);
-            let mut eph_bytes = eph_seed;
-            eph_seed.zeroize();
-            let subject_signing_key_hex = hex::encode(eph_bytes);
-            eph_bytes.zeroize();
+            let (subject_public_key, subject_signing_key_hex) = match supplied_key {
+                Some(public_key) => (public_key, None),
+                None => {
+                    let mut eph_seed = [0u8; 32];
+                    OsRng.fill_bytes(&mut eph_seed);
+                    let eph_signing = SigningKey::from_bytes(&eph_seed);
+                    let mut eph_bytes = eph_seed;
+                    eph_seed.zeroize();
+                    let signing_key_hex = hex::encode(eph_bytes);
+                    eph_bytes.zeroize();
+                    (eph_signing.verifying_key().to_bytes(), Some(signing_key_hex))
+                }
+            };
 
             let mut lease_id = [0u8; 16];
             OsRng.fill_bytes(&mut lease_id);
@@ -291,7 +306,7 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
             let lease_req = LeaseRequest {
                 lease_id,
                 requester_device_id: [0u8; 32],
-                subject_public_key: eph_signing.verifying_key().to_bytes(),
+                subject_public_key,
                 credential_type: LeaseCredentialType::SshCertificate,
                 audience,
                 scope,
@@ -307,15 +322,18 @@ fn dispatch_inner(request_json: &str) -> Result<String, ZenvError> {
                 &lease_req,
                 now_unix,
             )?;
-            ok_json(serde_json::json!({
+            let mut data = serde_json::json!({
                 "lease_id_hex": hex::encode(lease.lease_id),
                 "authority_ca_public_key": ca_pub,
                 "certificate_openssh": lease.certificate_openssh,
                 "expires_at": lease.expires_at,
                 "revocation_epoch": lease.revocation_epoch,
-                "subject_signing_key_hex": subject_signing_key_hex,
                 "lease": lease,
-            }))
+            });
+            if let Some(signing_key_hex) = subject_signing_key_hex {
+                data["subject_signing_key_hex"] = signing_key_hex.into();
+            }
+            ok_json(data)
         }
         RpcRequest::VerifyLease {
             lease,
@@ -571,6 +589,16 @@ fn open_root(
         });
     });
     Ok(root)
+}
+
+/// Rejects bytes that are not a curve point, and small-order points, for which
+/// signatures can be forged without a private key.
+fn decode_subject_public_key(hex_str: &str) -> Result<[u8; 32], ZenvError> {
+    let bytes = decode_hex_32(hex_str)?;
+    match VerifyingKey::from_bytes(&bytes) {
+        Ok(key) if !key.is_weak() => Ok(bytes),
+        _ => Err(ZenvError::Encoding("invalid Ed25519 public key")),
+    }
 }
 
 fn decode_hex_32(hex_str: &str) -> Result<[u8; 32], ZenvError> {
