@@ -10,8 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 use zenv_core::lease::{
-    attenuate_lease, compute_plan_hash, verify_attenuated_lease, AttenuatedLease,
-    CapabilityCaveat, IssuedLease, MAX_DELEGATION_DEPTH,
+    attenuate_lease, compute_plan_hash, verify_attenuated_lease, AttenuatedLease, CapabilityCaveat,
+    IssuedLease, MAX_DELEGATION_DEPTH,
 };
 use zenv_core::log::{verify_receipt_bundle, SignedEvent};
 
@@ -149,6 +149,9 @@ fn cmd_plan_hash(args: &[String]) -> Result<(), String> {
     let target = target.ok_or("missing required --target")?;
     let principal = principal.ok_or("missing required --principal")?;
     let command = command.ok_or("missing required --command")?;
+    if command.trim().is_empty() {
+        return Err("--command must not be empty".to_string());
+    }
 
     let plan_hash_hex = compute_plan_hash(&target, &principal, &command, &cmd_args);
     let out = json!({
@@ -188,6 +191,9 @@ fn cmd_request(args: &[String]) -> Result<(), String> {
             "--ttl" => {
                 let raw = take_value(args, &mut i, "--ttl")?;
                 ttl_secs = parse_u64(&raw, "--ttl")?;
+                if ttl_secs == 0 {
+                    return Err("--ttl must be greater than zero".to_string());
+                }
             }
             "--read-only" => read_only = true,
             flag => return Err(format!("unknown option '{flag}'")),
@@ -198,8 +204,13 @@ fn cmd_request(args: &[String]) -> Result<(), String> {
     let target = target.ok_or("missing required --target")?;
     let principal = principal.ok_or("missing required --principal")?;
     let command = command.ok_or("missing required --command")?;
+    if command.trim().is_empty() {
+        return Err("--command must not be empty".to_string());
+    }
 
-    let out = build_capability_request(&target, &principal, &command, &cmd_args, ttl_secs, read_only);
+    let out = build_capability_request(
+        &target, &principal, &command, &cmd_args, ttl_secs, read_only,
+    );
     println!(
         "{}",
         serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?
@@ -348,7 +359,9 @@ fn cmd_verify(args: &[String]) -> Result<(), String> {
                 now = Some(parse_u64(&raw, "--now")?);
             }
             "--expected-plan-hash" => {
-                expected_plan_hash = Some(take_value(args, &mut i, "--expected-plan-hash")?);
+                let raw = take_value(args, &mut i, "--expected-plan-hash")?;
+                let _ = decode_hex_32(&raw, "--expected-plan-hash")?;
+                expected_plan_hash = Some(raw);
             }
             "--command" => command = Some(take_value(args, &mut i, "--command")?),
             "--require-write" => require_write = true,
@@ -365,9 +378,8 @@ fn cmd_verify(args: &[String]) -> Result<(), String> {
     };
 
     let chain = read_lease_chain(&chain_path)?;
-    let effective =
-        verify_attenuated_lease(&chain, epoch, now_unix, expected_plan_hash.as_deref())
-            .map_err(|e| e.to_string())?;
+    let effective = verify_attenuated_lease(&chain, epoch, now_unix, expected_plan_hash.as_deref())
+        .map_err(|e| e.to_string())?;
 
     if require_write && effective.read_only {
         return Err("lease is read-only; write access denied".to_string());
@@ -442,6 +454,9 @@ fn cmd_exec(args: &[String]) -> Result<(), String> {
     let target = target.ok_or("missing required --target")?;
     let principal = principal.ok_or("missing required --principal")?;
     let command = command.ok_or("missing required --command")?;
+    if command.trim().is_empty() {
+        return Err("--command must not be empty".to_string());
+    }
     let now_unix = match now {
         Some(ts) => ts,
         None => current_unix_secs()?,
