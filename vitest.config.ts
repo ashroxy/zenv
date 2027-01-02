@@ -10,7 +10,7 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     setupFiles: ['./vitest.setup.ts'],
-    include: ['services/**/*.test.ts', 'hooks/**/*.test.ts'],
+    include: ['services/**/*.test.ts', 'hooks/**/*.test.ts', 'scripts/**/*.test.mjs'],
     // PBKDF2 at 600k iterations is slow; give the suite room to finish.
     testTimeout: 60_000,
     hookTimeout: 60_000,
