@@ -58,6 +58,7 @@ const Authority: React.FC<AuthorityProps> = ({
             value={masterKey}
             onChange={(e) => setMasterKey(e.target.value)}
             placeholder="Master key for Argon2id derivation..."
+            aria-label="Master key for Argon2id derivation"
             className="input-field h-9 flex-1 text-sm font-mono px-2.5"
           />
           <button

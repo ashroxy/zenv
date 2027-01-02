@@ -8,6 +8,7 @@ import { adoptRecipes, exportData, buildBackupFileName } from '../services/stora
 import { encryptExport, decryptImport } from '../services/cryptoUtils';
 import { parseBackupDocument } from '../services/schema';
 import { MAX_BACKUP_BYTES } from '../services/limits';
+import { useModalDialog } from '../hooks/useModalDialog';
 
 // Native save targets. Capacitor requires `recursive: true` when a parent
 // directory may not exist yet; Directory.Documents is app-scoped on Android.
@@ -51,17 +52,8 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
 
-  useEffect(() => {
-    if (!showDeleteConfirm && !showLegalModal) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowDeleteConfirm(false);
-        setShowLegalModal(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showDeleteConfirm, showLegalModal]);
+  const deleteDialogRef = useModalDialog(showDeleteConfirm, () => setShowDeleteConfirm(false));
+  const legalDialogRef = useModalDialog(showLegalModal, () => setShowLegalModal(false));
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       return localStorage.getItem('zenv_theme') === 'light' ? 'light' : 'dark';
@@ -344,6 +336,7 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
                         value={passphrase}
                         onChange={e => setPassphrase(e.target.value)}
                         placeholder="Set Encryption Password"
+                        aria-label="Backup encryption password"
                         className="input-field h-9 flex-1 px-3 text-sm"
                     />
                     <button
@@ -393,10 +386,11 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
                     ref={fileInputRef}
                     onChange={handleFileSelect}
                     accept=".cvx,application/json,text/plain,*/*"
+                    aria-label="Backup file to restore"
                     onClick={(e) => (e.currentTarget.value = '')}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                    className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                 />
-                <div className={`inset-well h-9 px-3 flex items-center gap-2.5 ${selectedFile ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>
+                <div className={`inset-well h-9 px-3 flex items-center gap-2.5 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent-primary)] ${selectedFile ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>
                     {selectedFile ? <Check size={14} className="text-[var(--status-success-text)] shrink-0"/> : <Upload size={14} className="shrink-0" />}
                     <span className="text-xs truncate font-mono">
                         {selectedFile ? selectedFile.name : 'Select backup file...'}
@@ -411,6 +405,7 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
                         value={passphrase}
                         onChange={e => setPassphrase(e.target.value)}
                         placeholder="Enter Decryption Password"
+                        aria-label="Backup decryption password"
                         className="input-field h-9 flex-1 px-3 text-sm"
                     />
                     <button
@@ -458,9 +453,9 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
 
         {showDeleteConfirm && (
             <div className="fixed inset-0 z-[200] bg-black/75 flex flex-col items-center justify-center p-6 animate-fade-in">
-                <div role="dialog" aria-modal="true" aria-labelledby="settings-delete-title" className="glass-sheet border-[var(--status-danger-border)] rounded-[var(--radius-lg)] p-6 w-full max-w-sm">
+                <div ref={deleteDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="settings-delete-title" aria-describedby="settings-delete-description" className="glass-sheet border-[var(--status-danger-border)] rounded-[var(--radius-lg)] p-6 w-full max-w-sm">
                     <h3 id="settings-delete-title" className="text-lg font-bold text-[var(--status-danger-text)] mb-2 text-center">Delete All Data?</h3>
-                    <p className="text-[var(--text-secondary)] text-sm mb-5 text-center">This will permanently delete all passwords for {currentUser.name}. This cannot be undone.</p>
+                    <p id="settings-delete-description" className="text-[var(--text-secondary)] text-sm mb-5 text-center">This will permanently delete all passwords for {currentUser.name}. This cannot be undone.</p>
                     <div className="flex gap-2.5">
                         <button type="button" onClick={() => setShowDeleteConfirm(false)} className="btn-secondary flex-1 h-9 text-sm font-medium">
                             Cancel
@@ -474,8 +469,8 @@ const SettingsPage: React.FC<SettingsProps> = ({ recipes, onImport, onWipe, onLo
         )}
 
         {showLegalModal && (
-            <div className="fixed inset-0 z-[200] bg-black/75 flex flex-col items-center justify-center p-6 animate-fade-in" role="dialog" aria-modal="true" aria-labelledby="legal-title">
-                <div className="glass-sheet rounded-[var(--radius-lg)] p-5 w-full max-w-md max-h-[85vh] flex flex-col">
+            <div className="fixed inset-0 z-[200] bg-black/75 flex flex-col items-center justify-center p-6 animate-fade-in">
+                <div ref={legalDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="legal-title" className="glass-sheet rounded-[var(--radius-lg)] p-5 w-full max-w-md max-h-[85vh] flex flex-col">
                     <div className="flex items-center justify-between pb-3.5 border-b border-[var(--border-default)] mb-4">
                         <div>
                             <h3 id="legal-title" className="text-base font-bold text-[var(--text-primary)]">Legal & Attribution</h3>
